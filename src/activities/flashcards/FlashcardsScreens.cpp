@@ -239,7 +239,7 @@ void FlashcardsActivity::drawCardTop(const Rect& card) const {
 void FlashcardsActivity::drawFront(const Rect& card) const {
   drawCardTop(card);
   const Rect inner{card.x + kPad, card.y, card.width - 2 * kPad, card.height};
-  const char* word = deck->word(queue[position]);
+  const char* word = deck->wordAt(queue[position]);
   const int centerX = card.x + card.width / 2;
   const int middle = card.y + card.height * 42 / 100;
 
@@ -269,8 +269,8 @@ void FlashcardsActivity::drawBack(const Rect& card) const {
   const char* note = page == 0 ? tr(STR_FLASHCARDS_DEFINITION) : tr(STR_FLASHCARDS_CONTINUED);
   const int noteFont = serif(10);
   const int noteWidth = renderer.getTextWidth(noteFont, note, kItalic);
-  const int wordFont = fittingSerif(renderer, deck->word(queue[position]), width - noteWidth - 12, 16);
-  const auto word = renderer.truncatedText(wordFont, deck->word(queue[position]), width - noteWidth - 12, kBold);
+  const int wordFont = fittingSerif(renderer, deck->wordAt(queue[position]), width - noteWidth - 12, 16);
+  const auto word = renderer.truncatedText(wordFont, deck->wordAt(queue[position]), width - noteWidth - 12, kBold);
   constexpr int ruleY = 98;
   const int baseline = card.y + ruleY - 10;
   renderer.drawText(wordFont, left, baseline - renderer.getFontAscenderSize(wordFont), word.c_str(), true, kBold);

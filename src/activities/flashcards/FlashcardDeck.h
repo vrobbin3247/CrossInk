@@ -24,7 +24,7 @@ class FlashcardDeck {
   bool load();
 
   int size() const { return cardCount; }
-  const char* word(int index) const { return cards[index].word; }
+  const char* wordAt(int index) const { return cards[index].word; }
   uint8_t box(int index) const { return cards[index].box; }
   bool isNew(int index) const { return cards[index].seen == 0; }
   // Cache folder of the book the word was looked up in, for its dictionary.

@@ -158,7 +158,7 @@ void FlashcardsActivity::loadMeaning() {
   const int card = queue[position];
   char cache[FlashcardDeck::kCachePathBytes];
   deck->cachePath(card, cache, sizeof(cache));
-  layoutMeaning(lookUpMeaning(renderer, deck->word(card), cache));
+  layoutMeaning(lookUpMeaning(renderer, deck->wordAt(card), cache));
 }
 
 void FlashcardsActivity::layoutMeaning(const std::string& text) {
