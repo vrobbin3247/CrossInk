@@ -1,3 +1,73 @@
+# CrossInk for the Xteink X4 Classic (personal fork)
+
+This fork of [CrossInk](https://github.com/uxjulia/CrossInk) 2.1.0 adds a denser Home screen, a cover-shelf Library,
+flashcards made from the words you look up, and faster button navigation. It has been tried on an Xteink X4 Classic
+only.
+
+**[Download the firmware](https://github.com/vrobbin3247/CrossInk/releases/latest)**
+
+<table>
+  <tr>
+    <td align="center"><img src="./docs/images/fork/home.png" width="260" alt="Reading Dashboard Home screen" /><br/><em>Reading Dashboard Home</em></td>
+    <td align="center"><img src="./docs/images/fork/library.png" width="260" alt="Library shelf with tabs" /><br/><em>Library shelf</em></td>
+    <td align="center"><img src="./docs/images/fork/series.png" width="260" alt="Series tab with a stacked series" /><br/><em>Series stacks</em></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="./docs/images/fork/flashcard-front.png" width="260" alt="Front of a flashcard" /><br/><em>Flashcard</em></td>
+    <td align="center"><img src="./docs/images/fork/flashcard-back.png" width="260" alt="Back of a flashcard with the meaning" /><br/><em>Meaning</em></td>
+    <td align="center"><img src="./docs/images/fork/flashcard-summary.png" width="260" alt="Flashcard round summary" /><br/><em>Round summary</em></td>
+  </tr>
+</table>
+
+Screenshots are from the simulator, using public-domain titles with placeholder covers and made-up reading data.
+
+## What this fork adds
+
+- **Reading Dashboard theme:** the current book, today's and this week's reading time, streak, a weekly chart, three
+  recent books and shortcuts on one screen.
+- **Library shelf:** every book as a cover with its progress, tabs for All, Reading, Unread, Done and Series, and each
+  series stacked into one.
+- **Flashcards:** the words you look up in EPUB books become cards with their dictionary meanings. Missed words come
+  back, and each round ends with a summary.
+- **Section buttons:** the side buttons jump between parts of a screen, so Settings is three presses from the current
+  book.
+
+## Buttons on Home and Library
+
+| Button | Home | Library |
+| --- | --- | --- |
+| Side buttons | Jump between current book, recent books and shortcuts | Jump between tabs, books and the sort label |
+| Front Left / Right | Move inside the section | Move between books or tabs; on the sort label, **Sort** / **Menu** |
+| Hold a side button | | Change page |
+| Hold Left / Right | | Switch tab |
+
+## Install
+
+1. Download `firmware-x4-classic.bin` from [Releases](https://github.com/vrobbin3247/CrossInk/releases/latest).
+2. Copy it to the root of the reader's SD card.
+3. On a reader already running CrossInk, open **Settings > System > SD Card Firmware Update** and choose the file.
+   Coming from other firmware, follow [Installation](./docs/installation.md) using this file.
+4. Choose **Settings > Display > UI Theme > Reading Dashboard**.
+5. For flashcards, [add a dictionary](./docs/dictionary.md) to the SD card. **Flashcards** then appears on Home.
+
+**Do not use "Check for Updates"** on this build: it installs the official CrossInk release, which does not have these
+features. Update from this fork's releases instead.
+
+**If an install goes wrong:** put a working `.bin` on the SD card, turn the reader off, then hold **Power** and the
+right side button while turning it on, and pick the file.
+
+## Build it yourself
+
+```bash
+git clone --recursive https://github.com/vrobbin3247/CrossInk.git
+cd CrossInk
+pio run -e x4-classic
+```
+
+---
+
+Everything below is CrossInk's own README.
+
 > **This is a personal fork of [CrossPoint Reader](https://github.com/crosspoint-reader/crosspoint-reader)** with a focus on improved fonts and minimal reading stats.
 
 ### Supported Devices
