@@ -30,7 +30,7 @@ namespace {
 constexpr uint8_t kShelfDone = 101;  // Status values below this are percent read.
 constexpr int kColumns = 2;
 constexpr int kMargin = 20;
-constexpr int kTitleBand = 34;  // "Library", the status bar and the rule.
+constexpr int kTitleBand = 34;  // The status bar and the rule under it.
 constexpr int kChipHeight = 28;
 constexpr int kChipMinPadding = 5;
 constexpr int kChipMaxPadding = 9;
@@ -472,16 +472,18 @@ void LibraryActivity::renderShelf() {
   const int right = area.x + area.width - kMargin;
   const int tiny = renderer.getLineHeight(SMALL_FONT_ID);
 
-  // "Library", with the reader's status bar in the space beside it.
-  // Inside a series, its name takes the heading.
-  std::string seriesName;
-  if (openSeries >= 0) readShelfSeriesName(shelfSeriesMembers[shelfSeries[openSeries].first], seriesName);
-  const auto heading = renderer.truncatedText(UI_12_FONT_ID, openSeries >= 0 ? seriesName.c_str() : tr(STR_LIBRARY),
-                                              (right - left) * 7 / 10, EpdFontFamily::BOLD);
-  renderer.drawText(UI_12_FONT_ID, left, header.y - 2, heading.c_str(), true, EpdFontFamily::BOLD);
-  const int headingEnd = left + renderer.getTextWidth(UI_12_FONT_ID, heading.c_str(), EpdFontFamily::BOLD) + 16;
+  // The reader's status bar, as on Home. Inside a series, its name sits to the left.
+  int statusLeft = left;
+  if (openSeries >= 0) {
+    std::string seriesName;
+    readShelfSeriesName(shelfSeriesMembers[shelfSeries[openSeries].first], seriesName);
+    const auto heading =
+        renderer.truncatedText(UI_12_FONT_ID, seriesName.c_str(), (right - left) * 7 / 10, EpdFontFamily::BOLD);
+    renderer.drawText(UI_12_FONT_ID, left, header.y - 2, heading.c_str(), true, EpdFontFamily::BOLD);
+    statusLeft = left + renderer.getTextWidth(UI_12_FONT_ID, heading.c_str(), EpdFontFamily::BOLD) + 16;
+  }
   constexpr int statusPadding = 12;  // The status bar pads its bounds.
-  const Rect statusBounds{headingEnd - statusPadding, header.y, right - headingEnd + 2 * statusPadding, header.height};
+  const Rect statusBounds{statusLeft - statusPadding, header.y, right - statusLeft + 2 * statusPadding, header.height};
   GUI.drawDisplayStatusBar(renderer, header.y, &statusBounds);
   const int titleRule = header.y + kTitleBand;
   renderer.fillRect(left, titleRule, right - left, 2);
