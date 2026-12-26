@@ -17,9 +17,9 @@ struct Rect;
 namespace ReadingDashboard {
 
 constexpr int kMaxBooks = 4;  // Current book plus three recent covers.
-constexpr int kMaxShortcuts = 6;
+constexpr int kMaxShortcuts = 7;
 
-enum class Shortcut : uint8_t { BrowseFiles, Library, Plugins, ReadingStats, FileTransfer, Settings };
+enum class Shortcut : uint8_t { BrowseFiles, Library, Flashcards, Plugins, ReadingStats, FileTransfer, Settings };
 
 struct Shortcuts {
   std::array<Shortcut, kMaxShortcuts> items{};
@@ -40,7 +40,7 @@ struct Data {
   bool hasAverage = false;
 };
 
-Shortcuts shortcuts(bool hasPlugins, bool trackStats);
+Shortcuts shortcuts(bool hasPlugins, bool trackStats, bool hasFlashcards);
 
 Data load(const std::vector<RecentBook>& books, const BookReadingStats& currentStats, float currentProgress,
           const GlobalReadingStats& globalStats);

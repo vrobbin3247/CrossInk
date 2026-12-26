@@ -816,6 +816,20 @@ Each book's bookmarks are saved on the SD card in the `.crosspoint/bookmarks` fo
 
 Dictionary lookup supports word selection, recent per-book history, chained lookups from definitions, and per-book dictionary overrides. See the [Dictionary guide](./dictionary.md) for installation and preparation instructions.
 
+#### Flashcards
+
+**Flashcards** appears on Home once the SD card has a `.dictionaries` or `dictionaries` folder (not on the cover-grid
+Home layout). It makes cards from the words you have looked up in EPUB books: the 50 most recent in each book, up to 300
+in all. Words that were not found are left out.
+
+1. Read the word and try to remember what it means.
+2. Press **Confirm** to show the meaning. Use **Up/Down** if it runs over more than one page.
+3. Press **Right** for **Got it**, or **Left** for **Again**. A missed word comes back at the end of the round.
+
+A round has up to 20 words, starting with new and missed ones, then those you have not seen for longest. It ends with
+a summary of how many you knew at the first try. **Confirm** (**More**) then goes over the missed words again, or starts
+another round if you missed none. Progress is saved in `.crosspoint/flashcards.txt`.
+
 ## 6. Current Limitations & Roadmap
 
 CrossInk is in active development. These are the current limits:

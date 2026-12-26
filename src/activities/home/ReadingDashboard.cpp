@@ -297,6 +297,8 @@ const freeink::Icon& iconFor(const Shortcut shortcut) {
       return icon_folder_32;
     case Shortcut::Library:
       return icon_landmark_32;
+    case Shortcut::Flashcards:
+      return icon_book_marked_32;
     case Shortcut::Plugins:
       return icon_puzzle_32;
     case Shortcut::ReadingStats:
@@ -421,11 +423,12 @@ void makeCover(GfxRenderer& renderer, const std::string& bookPath, const int wid
   LOG_ERR("HOME", "Cannot make cover thumbnail: %s", bookPath.c_str());
 }
 
-Shortcuts shortcuts(const bool hasPlugins, const bool trackStats) {
+Shortcuts shortcuts(const bool hasPlugins, const bool trackStats, const bool hasFlashcards) {
   Shortcuts result;
   const auto add = [&result](const Shortcut item) { result.items[result.count++] = item; };
   add(Shortcut::BrowseFiles);
   add(Shortcut::Library);
+  if (hasFlashcards) add(Shortcut::Flashcards);
   if (hasPlugins) add(Shortcut::Plugins);
   if (trackStats) add(Shortcut::ReadingStats);
   add(Shortcut::FileTransfer);

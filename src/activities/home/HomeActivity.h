@@ -57,6 +57,7 @@ class HomeActivity final : public Activity {
   bool hasBookmarks = false;
   bool hasClippings = false;
   bool hasPlugins = false;
+  bool hasFlashcards = false;  // A dictionary folder exists.
   bool minimalMenuOpen = false;
   bool minimalSuppressInitialFrontRelease = false;
   bool homeBookSwapLongPressHandled = false;
@@ -113,6 +114,7 @@ class HomeActivity final : public Activity {
   static void onMinimalBrowseOpen();
   void onContinueReading();
   static void onLibraryOpen();
+  static void onFlashcardsOpen();
   static void onSettingsOpen();
   static void onFileTransferOpen();
   static void onPluginsOpen();

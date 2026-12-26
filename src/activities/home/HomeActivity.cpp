@@ -27,6 +27,7 @@
 #include "../reader/BookReadingStats.h"
 #include "../reader/BookStatsActivity.h"
 #include "../reader/BookStatsTracking.h"
+#include "../flashcards/FlashcardDeck.h"
 #include "../reader/EpubReaderUtils.h"
 #include "BookActions.h"
 #include "BookmarkStore.h"
@@ -64,6 +65,7 @@ enum class HomeMenuAction {
   BrowseFiles,
   ContinueReading,
   Library,
+  Flashcards,
   Plugins,
   ReadingStats,
   Bookmarks,
@@ -78,7 +80,7 @@ struct HomeMenuEntry {
 };
 
 struct HomeMenuEntries {
-  static constexpr int kCapacity = 8;
+  static constexpr int kCapacity = 9;
   std::array<HomeMenuEntry, kCapacity> entries{};
   int count = 0;
 
@@ -240,9 +242,12 @@ const char* savedItemsLabel(bool hasBookmarks, bool hasClippings) {
 }
 
 void appendHomeMenuItems(HomeMenuEntries& items, bool hasPlugins, bool hasReadingStats, bool hasBookmarks,
-                         bool hasClippings) {
+                         bool hasClippings, bool hasFlashcards) {
   items.push({tr(STR_BROWSE_FILES), Folder, HomeMenuAction::BrowseFiles});
   items.push({tr(STR_LIBRARY), Library, HomeMenuAction::Library});
+  if (hasFlashcards) {
+    items.push({tr(STR_FLASHCARDS), Book, HomeMenuAction::Flashcards});
+  }
 
   if (hasPlugins) {
     items.push({tr(STR_PLUGINS), UIIcon::Plugins, HomeMenuAction::Plugins});
@@ -258,18 +263,21 @@ void appendHomeMenuItems(HomeMenuEntries& items, bool hasPlugins, bool hasReadin
   items.push({tr(STR_SETTINGS_TITLE), Settings, HomeMenuAction::Settings});
 }
 
-HomeMenuEntries buildHomeMenuItems(bool hasPlugins, bool hasReadingStats, bool hasBookmarks, bool hasClippings) {
+HomeMenuEntries buildHomeMenuItems(bool hasPlugins, bool hasReadingStats, bool hasBookmarks, bool hasClippings, bool hasFlashcards) {
   HomeMenuEntries items;
-  appendHomeMenuItems(items, hasPlugins, hasReadingStats, hasBookmarks, hasClippings);
+  appendHomeMenuItems(items, hasPlugins, hasReadingStats, hasBookmarks, hasClippings, hasFlashcards);
   return items;
 }
 
-HomeMenuEntries buildMinimalMenuItems(bool hasPlugins, bool hasReadingStats, bool hasBookmarks, bool hasClippings) {
+HomeMenuEntries buildMinimalMenuItems(bool hasPlugins, bool hasReadingStats, bool hasBookmarks, bool hasClippings, bool hasFlashcards) {
   HomeMenuEntries items;
   if (SETTINGS.isLibraryFileBrowserSwapped()) {
     items.push({tr(STR_BROWSE_FILES), Folder, HomeMenuAction::BrowseFiles});
   } else {
     items.push({tr(STR_LIBRARY), Library, HomeMenuAction::Library});
+  }
+  if (hasFlashcards) {
+    items.push({tr(STR_FLASHCARDS), Book, HomeMenuAction::Flashcards});
   }
 
   if (hasPlugins) {
@@ -287,12 +295,12 @@ HomeMenuEntries buildMinimalMenuItems(bool hasPlugins, bool hasReadingStats, boo
 }
 
 HomeMenuEntries buildSelectableHomeMenuItems(bool hasPlugins, bool hasReadingStats, bool hasBookmarks,
-                                             bool hasClippings, bool includeContinueReading) {
+                                             bool hasClippings, bool hasFlashcards, bool includeContinueReading) {
   HomeMenuEntries items;
   if (includeContinueReading) {
     items.push({tr(STR_CONTINUE_READING), Book, HomeMenuAction::ContinueReading});
   }
-  appendHomeMenuItems(items, hasPlugins, hasReadingStats, hasBookmarks, hasClippings);
+  appendHomeMenuItems(items, hasPlugins, hasReadingStats, hasBookmarks, hasClippings, hasFlashcards);
   return items;
 }
 
@@ -304,6 +312,8 @@ HomeMenuAction homeActionForInitialMenuItem(HomeMenuItem item) {
       return HomeMenuAction::Library;
     case HomeMenuItem::PLUGINS:
       return HomeMenuAction::Plugins;
+    case HomeMenuItem::FLASHCARDS:
+      return HomeMenuAction::Flashcards;
     case HomeMenuItem::FILE_TRANSFER:
       return HomeMenuAction::FileTransfer;
     case HomeMenuItem::SETTINGS_MENU:
@@ -817,6 +827,7 @@ void HomeActivity::onEnter() {
   Activity::onEnter();
 
   hasPlugins = SETTINGS.pluginsEnabled != 0;
+  hasFlashcards = FlashcardDeck::available();
   if (UITheme::hasCoverGridHome()) {
     coverGridUi = makeUniqueNoThrow<CoverGridHomeUi>(renderer);
     if (!coverGridUi) LOG_ERR("HOME", "Cannot allocate cover grid UI; using standard Home");
@@ -902,6 +913,7 @@ void HomeActivity::onEnter() {
       case HomeMenuItem::SETTINGS_MENU:
         selectorIndex = base + 3 + hasPlugins;
         break;
+      case HomeMenuItem::FLASHCARDS:  // The cover grid has no Flashcards tab.
       case HomeMenuItem::NONE:
         break;
     }
@@ -910,7 +922,7 @@ void HomeActivity::onEnter() {
   } else if (initialMenuItem != HomeMenuItem::NONE) {
     const bool includeContinueReading = metrics.homeContinueReadingInMenu && !recentBooks.empty();
     const auto menuItems =
-        buildSelectableHomeMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings, includeContinueReading);
+        buildSelectableHomeMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings, hasFlashcards, includeContinueReading);
     const int menuIndex = findMenuActionIndex(menuItems, homeActionForInitialMenuItem(initialMenuItem));
     if (menuIndex >= 0) {
       selectorIndex = getHomeMenuSelectionOffset(recentBooks) + menuIndex;
@@ -919,7 +931,7 @@ void HomeActivity::onEnter() {
 
   if (isReadingDashboardTheme()) {
     // Coming back from a shortcut keeps that shortcut selected.
-    const auto actions = ReadingDashboard::shortcuts(hasPlugins, SETTINGS.shouldTrackReadingStats());
+    const auto actions = ReadingDashboard::shortcuts(hasPlugins, SETTINGS.shouldTrackReadingStats(), hasFlashcards);
     const int bookCount = std::min(static_cast<int>(recentBooks.size()), ReadingDashboard::kMaxBooks);
     minimalHomeNavIndex = 0;
     for (int i = 0; i < actions.count; ++i) {
@@ -927,6 +939,7 @@ void HomeActivity::onEnter() {
       if ((initialMenuItem == HomeMenuItem::FILE_BROWSER && item == ReadingDashboard::Shortcut::BrowseFiles) ||
           (initialMenuItem == HomeMenuItem::LIBRARY && item == ReadingDashboard::Shortcut::Library) ||
           (initialMenuItem == HomeMenuItem::PLUGINS && item == ReadingDashboard::Shortcut::Plugins) ||
+          (initialMenuItem == HomeMenuItem::FLASHCARDS && item == ReadingDashboard::Shortcut::Flashcards) ||
           (initialMenuItem == HomeMenuItem::FILE_TRANSFER && item == ReadingDashboard::Shortcut::FileTransfer) ||
           (initialMenuItem == HomeMenuItem::SETTINGS_MENU && item == ReadingDashboard::Shortcut::Settings)) {
         minimalHomeNavIndex = bookCount + i;
@@ -934,7 +947,7 @@ void HomeActivity::onEnter() {
     }
   } else if (usesMinimalHomeInteraction() && initialMenuItem == HomeMenuItem::PLUGINS && hasPlugins) {
     minimalMenuOpen = true;
-    const auto menuItems = buildMinimalMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings);
+    const auto menuItems = buildMinimalMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings, hasFlashcards);
     minimalMenuIndex = findMenuActionIndex(menuItems, HomeMenuAction::Plugins);
   }
 
@@ -1609,7 +1622,7 @@ void HomeActivity::loop() {
     }
 
     if (minimalMenuOpen) {
-      const auto menuItems = buildMinimalMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings);
+      const auto menuItems = buildMinimalMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings, hasFlashcards);
       const int menuCount = static_cast<int>(menuItems.size());
       if (menuCount <= 0) {
         minimalMenuOpen = false;
@@ -1629,6 +1642,9 @@ void HomeActivity::loop() {
             break;
           case HomeMenuAction::Library:
             onLibraryOpen();
+            break;
+          case HomeMenuAction::Flashcards:
+            onFlashcardsOpen();
             break;
           case HomeMenuAction::Plugins:
             onPluginsOpen();
@@ -1828,7 +1844,7 @@ void HomeActivity::loop() {
   const int previousHighlightedBookIdx = getHighlightedBookIndex();
   const int visibleBookCount = getVisibleRecentBookCount();
   const int carouselMenuItemCount =
-      isCarousel ? static_cast<int>(buildHomeMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings).size())
+      isCarousel ? static_cast<int>(buildHomeMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings, hasFlashcards).size())
                  : 0;
 
   MappedInputManager::SwipeDir carouselSwipe = MappedInputManager::SwipeDir::None;
@@ -1874,6 +1890,9 @@ void HomeActivity::loop() {
       case HomeMenuAction::Library:
         onLibraryOpen();
         break;
+      case HomeMenuAction::Flashcards:
+        onFlashcardsOpen();
+        break;
       case HomeMenuAction::Plugins:
         onPluginsOpen();
         break;
@@ -1899,7 +1918,7 @@ void HomeActivity::loop() {
       return;
     }
 
-    auto menuItems = buildSelectableHomeMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings,
+    auto menuItems = buildSelectableHomeMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings, hasFlashcards,
                                                   metrics.homeContinueReadingInMenu && !recentBooks.empty());
     const int menuSelectedIndex = selectorIndex - getHomeMenuSelectionOffset(recentBooks);
     if (menuSelectedIndex < 0 || menuSelectedIndex >= static_cast<int>(menuItems.size())) {
@@ -1946,7 +1965,7 @@ void HomeActivity::loop() {
       if (activate && mappedInput.wasItemTapped(touchedMenuIndex)) {
         if (touchedMenuIndex < 0 || touchedMenuIndex >= menuItemCount) return false;
         carouselMenuTouchDownIndex = -1;
-        const auto menuItems = buildHomeMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings);
+        const auto menuItems = buildHomeMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings, hasFlashcards);
         activateHomeMenuAction(menuItems[touchedMenuIndex].action);
         return true;
       }
@@ -2081,7 +2100,7 @@ void HomeActivity::loop() {
     }
   } else {
     const auto& metrics = UITheme::getInstance().getMetrics();
-    const auto menuItems = buildSelectableHomeMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings,
+    const auto menuItems = buildSelectableHomeMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings, hasFlashcards,
                                                         metrics.homeContinueReadingInMenu && !recentBooks.empty());
     auto handleTouch = [&](const bool activate) {
       int touchedBookIndex = -1;
@@ -2140,7 +2159,7 @@ void HomeActivity::loop() {
 }
 
 void HomeActivity::handleReadingDashboardInput() {
-  const auto actions = ReadingDashboard::shortcuts(hasPlugins, SETTINGS.shouldTrackReadingStats());
+  const auto actions = ReadingDashboard::shortcuts(hasPlugins, SETTINGS.shouldTrackReadingStats(), hasFlashcards);
   const int bookCount = std::min(static_cast<int>(recentBooks.size()), ReadingDashboard::kMaxBooks);
   const int count = bookCount + actions.count;
   minimalHomeNavIndex = std::clamp(minimalHomeNavIndex, 0, count - 1);
@@ -2170,6 +2189,9 @@ void HomeActivity::handleReadingDashboardInput() {
       break;
     case ReadingDashboard::Shortcut::Library:
       onLibraryOpen();
+      break;
+    case ReadingDashboard::Shortcut::Flashcards:
+      onFlashcardsOpen();
       break;
     case ReadingDashboard::Shortcut::Plugins:
       onPluginsOpen();
@@ -2295,7 +2317,7 @@ void HomeActivity::render(RenderLock&&) {
 
     if (minimalMenuOpen) {
       GUI.drawHeader(renderer, UITheme::getHeaderRect(renderer, metrics.homeTopPadding), nullptr);
-      const auto menuItems = buildMinimalMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings);
+      const auto menuItems = buildMinimalMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings, hasFlashcards);
       GUI.drawButtonMenu(
           renderer, Rect{safe.x, homeTop, safe.width, std::max(0, safe.y + safe.height - homeTop)},
           static_cast<int>(menuItems.size()), minimalMenuIndex,
@@ -2315,7 +2337,7 @@ void HomeActivity::render(RenderLock&&) {
       const Rect area{safe.x, homeTop, safe.width, std::max(0, safe.y + safe.height - homeTop)};
       ReadingDashboard::drawHeader(renderer, header, area);
       ReadingDashboard::draw(renderer, area, recentBooks, dashboardData,
-                             ReadingDashboard::shortcuts(hasPlugins, SETTINGS.shouldTrackReadingStats()),
+                             ReadingDashboard::shortcuts(hasPlugins, SETTINGS.shouldTrackReadingStats(), hasFlashcards),
                              minimalHomeNavIndex);
       MinimalTheme::setHomeButtonHintSelection(-1);
       const auto labels = mappedInput.mapLabels(tr(STR_MENU), tr(STR_OPEN), tr(STR_DIR_UP), tr(STR_DIR_DOWN));
@@ -2396,7 +2418,7 @@ void HomeActivity::render(RenderLock&&) {
       carouselTheme.drawReadingProgress(renderer, coverRect, recentBooks,
                                         hasAnyBookStats(currentBookStats) ? &currentBookStats : nullptr,
                                         currentBookProgressPercent);
-      const auto menuItems = buildHomeMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings);
+      const auto menuItems = buildHomeMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings, hasFlashcards);
       const int menuHighlightIndex = mappedInput.hasTouchHardware()
                                          ? carouselMenuTouchDownIndex
                                          : (inCarouselRow ? -1 : selectorIndex - static_cast<int>(recentBooks.size()));
@@ -2421,7 +2443,7 @@ void HomeActivity::render(RenderLock&&) {
   renderer.clearScreen();
   bool bufferRestored = coverBufferStored && restoreCoverBuffer();
 
-  auto menuItems = buildSelectableHomeMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings,
+  auto menuItems = buildSelectableHomeMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings, hasFlashcards,
                                                 metrics.homeContinueReadingInMenu && !recentBooks.empty());
   int homeCoverTileHeight = metrics.homeCoverTileHeight;
   if (SETTINGS.uiTheme == CrossPointSettings::UI_THEME::CLASSIC) {
@@ -2543,6 +2565,8 @@ void HomeActivity::onContinueReading() {
 }
 
 void HomeActivity::onLibraryOpen() { activityManager.goToLibrary(); }
+
+void HomeActivity::onFlashcardsOpen() { activityManager.goToFlashcards(); }
 
 void HomeActivity::onSettingsOpen() { activityManager.goToSettings(); }
 

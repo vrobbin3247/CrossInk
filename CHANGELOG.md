@@ -6,6 +6,8 @@
   recent covers and a shortcut row on one Home screen.
 - Under the Reading Dashboard theme, show the Library as a cover shelf of every book, with progress, tabs for
   All, Reading, Unread and Done, and a Series tab that stacks each series and opens into its books.
+- Add Flashcards to the Home screen when a dictionary is installed: it quizzes you on the words you have looked up
+  while reading, shows their meanings, and brings back the ones you miss.
 
 ### Fixed
 

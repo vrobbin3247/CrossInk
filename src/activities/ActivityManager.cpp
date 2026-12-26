@@ -36,6 +36,7 @@
 #include "browser/OpdsBookBrowserActivity.h"
 #include "components/TouchRegistry.h"
 #include "components/UITheme.h"
+#include "flashcards/FlashcardsActivity.h"
 #include "home/AlertActivity.h"
 #include "home/CrashActivity.h"
 #include "home/FileBrowserActivity.h"
@@ -1102,6 +1103,15 @@ void ActivityManager::goToSettings(const bool dismissOnUpSwipe, const bool openL
 
 void ActivityManager::goToFileBrowser(std::string path) {
   replaceActivity(std::make_unique<FileBrowserActivity>(renderer, mappedInput, std::move(path)));
+}
+
+void ActivityManager::goToFlashcards() {
+  auto flashcards = makeUniqueNoThrow<FlashcardsActivity>(renderer, mappedInput);
+  if (!flashcards) {
+    LOG_ERR("ACT", "Cannot allocate Flashcards activity");
+    return;
+  }
+  replaceActivity(std::move(flashcards));
 }
 
 void ActivityManager::goToLibrary() {
