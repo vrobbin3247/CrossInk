@@ -38,6 +38,7 @@ class UITheme {
   void reload();
   void setTheme(CrossPointSettings::UI_THEME type);
   static bool supportsCoverGrid();
+  static bool supportsReadingDashboard();
   static bool hasCoverGridHome();
   static int getNumberOfItemsPerPage(const GfxRenderer& renderer, bool hasHeader, bool hasTabBar, bool hasButtonHints,
                                      bool hasSubtitle, int extraReservedHeight = 0);

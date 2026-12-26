@@ -36,7 +36,9 @@
 #include "FilenameFontSystem.h"
 #include "GlobalActions.h"
 #include "MappedInputManager.h"
+#include "ReadingDashboard.h"
 #include "RecentBookProgress.h"
+
 #include "RecentBooksStore.h"
 #include "SavedItemsHomeActivity.h"
 #include "activities/util/ConfirmationActivity.h"
@@ -329,7 +331,13 @@ bool isDashboardTheme() {
   return static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme) == CrossPointSettings::UI_THEME::DASHBOARD;
 }
 
-bool usesMinimalHomeInteraction() { return isMinimalTheme() || isDashboardTheme(); }
+bool isReadingDashboardTheme() {
+  return static_cast<CrossPointSettings::UI_THEME>(SETTINGS.uiTheme) ==
+             CrossPointSettings::UI_THEME::READING_DASHBOARD &&
+         UITheme::supportsReadingDashboard();
+}
+
+bool usesMinimalHomeInteraction() { return isMinimalTheme() || isDashboardTheme() || isReadingDashboardTheme(); }
 
 bool showMinimalHomeButtonHints(const MappedInputManager& mappedInput) { return !mappedInput.hasTouch(); }
 
@@ -836,6 +844,7 @@ void HomeActivity::onEnter() {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const int recentBooksToLoad =
       coverGridUi ? CoverGridHomeUi::MAX_BOOKS
+      : isReadingDashboardTheme() ? ReadingDashboard::kMaxBooks
                   : std::min(kMaxCachedBooks, std::max(metrics.homeRecentBooksCount, HOME_BOOK_SWAP_RECENT_COUNT));
   RECENT_BOOKS.ensureLoaded();
   loadRecentBooks(recentBooksToLoad);
@@ -870,6 +879,10 @@ void HomeActivity::onEnter() {
     loadAllBookStats();
   }
   updateHighlightedBookContext(false);
+  if (isReadingDashboardTheme()) {
+    dashboardData = ReadingDashboard::load(recentBooks, currentBookStats, currentBookProgressPercent,
+                                           showAllDevicesStats ? allDevicesGlobalStats : globalStats);
+  }
 
   if (coverGridUi) {
     const int base = static_cast<int>(recentBooks.size());
@@ -904,7 +917,22 @@ void HomeActivity::onEnter() {
     }
   }
 
-  if (usesMinimalHomeInteraction() && initialMenuItem == HomeMenuItem::PLUGINS && hasPlugins) {
+  if (isReadingDashboardTheme()) {
+    // Coming back from a shortcut keeps that shortcut selected.
+    const auto actions = ReadingDashboard::shortcuts(hasPlugins, SETTINGS.shouldTrackReadingStats());
+    const int bookCount = std::min(static_cast<int>(recentBooks.size()), ReadingDashboard::kMaxBooks);
+    minimalHomeNavIndex = 0;
+    for (int i = 0; i < actions.count; ++i) {
+      const auto item = actions.items[i];
+      if ((initialMenuItem == HomeMenuItem::FILE_BROWSER && item == ReadingDashboard::Shortcut::BrowseFiles) ||
+          (initialMenuItem == HomeMenuItem::LIBRARY && item == ReadingDashboard::Shortcut::Library) ||
+          (initialMenuItem == HomeMenuItem::PLUGINS && item == ReadingDashboard::Shortcut::Plugins) ||
+          (initialMenuItem == HomeMenuItem::FILE_TRANSFER && item == ReadingDashboard::Shortcut::FileTransfer) ||
+          (initialMenuItem == HomeMenuItem::SETTINGS_MENU && item == ReadingDashboard::Shortcut::Settings)) {
+        minimalHomeNavIndex = bookCount + i;
+      }
+    }
+  } else if (usesMinimalHomeInteraction() && initialMenuItem == HomeMenuItem::PLUGINS && hasPlugins) {
     minimalMenuOpen = true;
     const auto menuItems = buildMinimalMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings);
     minimalMenuIndex = findMenuActionIndex(menuItems, HomeMenuAction::Plugins);
@@ -1575,6 +1603,11 @@ void HomeActivity::loop() {
       return;
     }
 
+    if (isReadingDashboardTheme() && !minimalMenuOpen) {
+      handleReadingDashboardInput();
+      return;
+    }
+
     if (minimalMenuOpen) {
       const auto menuItems = buildMinimalMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings);
       const int menuCount = static_cast<int>(menuItems.size());
@@ -2106,6 +2139,53 @@ void HomeActivity::loop() {
   }
 }
 
+void HomeActivity::handleReadingDashboardInput() {
+  const auto actions = ReadingDashboard::shortcuts(hasPlugins, SETTINGS.shouldTrackReadingStats());
+  const int bookCount = std::min(static_cast<int>(recentBooks.size()), ReadingDashboard::kMaxBooks);
+  const int count = bookCount + actions.count;
+  minimalHomeNavIndex = std::clamp(minimalHomeNavIndex, 0, count - 1);
+  buttonNavigator.onPreviousPress([this, count] {
+    minimalHomeNavIndex = ButtonNavigator::previousIndex(minimalHomeNavIndex, count);
+    requestUpdate();
+  });
+  buttonNavigator.onNextPress([this, count] {
+    minimalHomeNavIndex = ButtonNavigator::nextIndex(minimalHomeNavIndex, count);
+    requestUpdate();
+  });
+
+  if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
+    minimalMenuOpen = true;
+    minimalMenuIndex = 0;
+    requestUpdate();
+    return;
+  }
+  if (!mappedInput.wasReleased(MappedInputManager::Button::Confirm)) return;
+  if (minimalHomeNavIndex < bookCount) {
+    openHomeBook(recentBooks[minimalHomeNavIndex].path);
+    return;
+  }
+  switch (actions.items[minimalHomeNavIndex - bookCount]) {
+    case ReadingDashboard::Shortcut::BrowseFiles:
+      onFileBrowserOpen();
+      break;
+    case ReadingDashboard::Shortcut::Library:
+      onLibraryOpen();
+      break;
+    case ReadingDashboard::Shortcut::Plugins:
+      onPluginsOpen();
+      break;
+    case ReadingDashboard::Shortcut::ReadingStats:
+      onReadingStatsOpen();
+      break;
+    case ReadingDashboard::Shortcut::FileTransfer:
+      onFileTransferOpen();
+      break;
+    case ReadingDashboard::Shortcut::Settings:
+      onSettingsOpen();
+      break;
+  }
+}
+
 void HomeActivity::activateCoverGridSelection() {
   if (selectorIndex < 0) return;
   if (selectorIndex < static_cast<int>(recentBooks.size())) {
@@ -2227,6 +2307,26 @@ void HomeActivity::render(RenderLock&&) {
         GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
       }
       displayHomeBuffer();
+      return;
+    }
+
+    if (isReadingDashboardTheme()) {
+      const Rect header = UITheme::getHeaderRect(renderer, metrics.homeTopPadding);
+      const Rect area{safe.x, homeTop, safe.width, std::max(0, safe.y + safe.height - homeTop)};
+      ReadingDashboard::drawHeader(renderer, header, area);
+      ReadingDashboard::draw(renderer, area, recentBooks, dashboardData,
+                             ReadingDashboard::shortcuts(hasPlugins, SETTINGS.shouldTrackReadingStats()),
+                             minimalHomeNavIndex);
+      MinimalTheme::setHomeButtonHintSelection(-1);
+      const auto labels = mappedInput.mapLabels(tr(STR_MENU), tr(STR_OPEN), tr(STR_DIR_UP), tr(STR_DIR_DOWN));
+      GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
+      displayHomeBuffer();
+
+      // Paint first, then make any missing thumbnails once per visit.
+      if (!recentsLoaded) {
+        recentsLoaded = true;
+        if (ReadingDashboard::generateMissingCovers(renderer, area, recentBooks)) requestUpdate();
+      }
       return;
     }
 

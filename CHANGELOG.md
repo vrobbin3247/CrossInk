@@ -1,5 +1,10 @@
 ## Unreleased
 
+### Added
+
+- Add a Reading Dashboard theme for button-controlled readers: current book, reading time, a weekly chart, three
+  recent covers and a shortcut row on one Home screen.
+
 ### Fixed
 
 - Build the simulator with macOS SDKs that lack floating-point `std::from_chars`.

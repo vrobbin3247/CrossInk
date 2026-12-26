@@ -11,6 +11,7 @@
 
 #include "./FileBrowserActivity.h"
 #include "QuickActions.h"
+#include "ReadingDashboard.h"
 #include "activities/Activity.h"
 #include "activities/reader/BookReadingStats.h"
 #include "activities/reader/GlobalReadingStats.h"
@@ -86,6 +87,7 @@ class HomeActivity final : public Activity {
   GlobalReadingStats globalStats;
   GlobalReadingStats allDevicesGlobalStats;
   bool showAllDevicesStats = false;
+  ReadingDashboard::Data dashboardData;
 
   // Per-book stats and progress cached at onEnter() to avoid SD reads during navigation.
   std::array<BookReadingStats, kMaxCachedBooks> cachedBookStats{};
@@ -141,6 +143,7 @@ class HomeActivity final : public Activity {
   // Returns true when Home needs a repaint for new artwork or to clear progress.
   bool loadCoverGridThumbnails();
   void activateCoverGridSelection();
+  void handleReadingDashboardInput();
   bool handleCoverLongPress();
   void showBookActionMenu(int index);
   void reloadAfterBookAction(const std::string& bookPath);

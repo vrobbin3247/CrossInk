@@ -102,7 +102,15 @@ bool UITheme::hasCoverGridHome() {
   return SETTINGS.uiTheme == CrossPointSettings::UI_THEME::COVER_GRID && supportsCoverGrid();
 }
 
+bool UITheme::supportsReadingDashboard() {
+  // Button navigation only: the screen has no touch targets yet.
+  return !gpio.hasTouch();
+}
+
 void UITheme::setTheme(CrossPointSettings::UI_THEME type) {
+  if (type == CrossPointSettings::UI_THEME::READING_DASHBOARD && !supportsReadingDashboard()) {
+    type = CrossPointSettings::UI_THEME::DASHBOARD;
+  }
   if (type == CrossPointSettings::UI_THEME::COVER_GRID && !supportsCoverGrid()) {
     type = CrossPointSettings::UI_THEME::LYRA;
   }
@@ -133,6 +141,8 @@ void UITheme::setTheme(CrossPointSettings::UI_THEME type) {
       currentTheme = std::make_unique<LyraCarouselTheme>();
       currentMetrics = &LyraCarouselMetrics::values;
       break;
+    case CrossPointSettings::UI_THEME::READING_DASHBOARD:
+      // Home is drawn by ReadingDashboard; other screens look like Minimal.
     case CrossPointSettings::UI_THEME::MINIMAL:
       LOG_DBG("UI", "Using Minimal theme");
       currentTheme = std::make_unique<MinimalTheme>();
