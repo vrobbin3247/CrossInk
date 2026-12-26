@@ -134,6 +134,56 @@ class LibraryActivity final : public Activity {
   bool isFinishedRow(int row);
   void resolveRecentBadgeWhileIdle();
 
+  // Reading Dashboard's cover shelf: every book on the card, filtered by reading
+  // status. Implemented in LibraryShelf.cpp.
+  enum class ShelfFilter : uint8_t { All, Reading, Unread, Done, Series };
+  static constexpr int SHELF_FILTERS = 5;
+  static constexpr int SHELF_STATUS_FILTERS = 4;  // All but Series.
+  static constexpr int SHELF_PAGE = 4;
+  bool shelfMode = false;
+  ShelfFilter shelfFilter = ShelfFilter::All;
+  int shelfChip = -1;  // The active tab while the tabs are focused; -1 on a book.
+  // Matching books in sort order, and each one's percent read (or finished).
+  std::unique_ptr<uint16_t[]> shelfOrdinals;
+  std::unique_ptr<uint8_t[]> shelfStatus;
+  uint16_t shelfTotal = 0;
+  uint16_t shelfCounts[SHELF_STATUS_FILTERS]{};
+  // The Series tab, built the first time it is shown. Members are positions in
+  // the shelf arrays, series by series in reading order.
+  struct ShelfSeries {
+    uint16_t first;    // Start in shelfSeriesMembers.
+    uint16_t size;     // Books of the series on the card.
+    uint16_t current;  // The one to show and continue, counted from first.
+    uint16_t rank;     // Position under the active sort.
+  };
+  std::unique_ptr<ShelfSeries[]> shelfSeries;
+  std::unique_ptr<uint16_t[]> shelfSeriesMembers;
+  uint16_t shelfSeriesCount = 0;
+  bool shelfSeriesBuilt = false;
+  int openSeries = -1;         // Series whose books are listed; -1 for the list.
+  std::string openSeriesName;  // Folded, to find it again after a rebuild.
+  int shelfCoverWidth = 0;
+  int shelfCoverHeight = 0;
+  int shelfCoverPage = -1;  // Page whose thumbnails are done.
+  int shelfLoadingPage = -1;
+  int shelfLoadingSlot = 0;
+  bool shelfCoverAdded = false;
+  // True when the rows are the reading history rather than the card's index.
+  bool historyView() const { return sort == Sort::RecentlyRead && !shelfMode; }
+  void buildShelf();
+  void selectShelfTab(ShelfFilter filter);
+  void buildShelfSeries();
+  void resetShelfSeries();
+  void showShelfSeries(int series);
+  int shelfRowCount() const;
+  bool readShelfSeriesName(int entry, std::string& out);
+  bool readShelfSeriesNumber(int entry, char* out, size_t size);
+  int shelfEntry(int row) const;
+  bool handleShelfInput(const LibraryInputBuffer::Event& input);
+  void renderShelf();
+  void loadShelfCovers();
+  const char* shelfSortLabel() const;
+
   static void listScreen(UiApp::ScreenType& screen, void* user);
   static void onDeleteEvent(const freeink::ui::ActionEvent& event, void* user);
   static void onRowEvent(const freeink::ui::ActionEvent& event, void* user);

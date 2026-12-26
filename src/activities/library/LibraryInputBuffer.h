@@ -17,6 +17,8 @@ class LibraryInputBuffer {
     BackRelease,
     LeftRelease,
     RightRelease,
+    LeftLongPress,
+    RightLongPress,
     Next,
     Previous,
     NextPage,

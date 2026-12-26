@@ -47,6 +47,7 @@ constexpr fui::ActionId ACTION_ROW = 1;
 constexpr fui::ActionId ACTION_DELETE = 3;
 constexpr fui::ActionId ACTION_CONTROL = 2;
 constexpr unsigned long LONG_PRESS_MS = 1000;
+constexpr unsigned long TAB_HOLD_MS = 500;  // The same delay as holding Up/Down to change page.
 constexpr unsigned long ACTION_FEEDBACK_MS = 1000;
 constexpr int HEADER_CONTROL_SIZE = 44;
 constexpr int HEADER_CONTROL_GAP = 10;
@@ -115,6 +116,8 @@ void LibraryActivity::onEnter() {
     app.setDevice(uiTarget.deviceContext());
     if (RECENT_BOOKS.pruneMissing()) RECENT_BOOKS.saveToFile();
     applySharedUiTheme(app, uiTarget);
+    shelfMode = SETTINGS.uiTheme == CrossPointSettings::UI_THEME::READING_DASHBOARD &&
+                UITheme::supportsReadingDashboard() && !mappedInput.hasTouchHardware();
     seriesScratch.reserve(128);
     genreScratch.reserve(128);
     subtitleScratch.reserve(448);
@@ -134,7 +137,7 @@ void LibraryActivity::onEnter() {
     // The index survives a firmware reflash, but its first boot reconciliation
     // can still take time. Show feedback whenever that scan is due.
     scanCancelledThisVisit = false;
-    initialScanPending = sort != Sort::RecentlyRead &&
+    initialScanPending = !historyView() &&
                          (library::libraryIndexNeedsRefresh() || !Storage.exists(library::libraryIndexPath()));
   }
 
@@ -172,11 +175,14 @@ void LibraryActivity::onExit() {
   index.close();
   filterBits.reset();
   filterRanks.reset();
+  shelfOrdinals.reset();
+  shelfStatus.reset();
+  resetShelfSeries();
   Activity::onExit();
 }
 
 void LibraryActivity::refreshIndexIfNeeded(const bool showScanning) {
-  if (sort == Sort::RecentlyRead) {
+  if (historyView()) {
     index.close();
     scanFailed = false;
     uiReady = false;
@@ -205,7 +211,7 @@ void LibraryActivity::refreshIndexIfNeeded(const bool showScanning) {
 }
 
 bool LibraryActivity::rebuildIndex(const bool showScanning) {
-  if (sort == Sort::RecentlyRead) {
+  if (historyView()) {
     library::invalidateLibraryIndex();
     if (RECENT_BOOKS.pruneMissing()) RECENT_BOOKS.saveToFile();
     refreshIndexIfNeeded();
@@ -385,13 +391,14 @@ bool LibraryActivity::hasActiveFilter() const {
 }
 
 int LibraryActivity::rowCount() const {
-  if (sort == Sort::RecentlyRead) return static_cast<int>(recentCount);
+  if (historyView()) return static_cast<int>(recentCount);
+  if (shelfMode) return shelfRowCount();
   if (hasActiveFilter()) return filteredCount;
   return index.bookCount();
 }
 
 bool LibraryActivity::gridEnabled() const {
-  return sort == Sort::RecentlyRead && SETTINGS.recentBooksView == CrossPointSettings::RECENT_BOOKS_GRID;
+  return historyView() && SETTINGS.recentBooksView == CrossPointSettings::RECENT_BOOKS_GRID;
 }
 
 void LibraryActivity::loadGridProgress() {
@@ -412,7 +419,11 @@ void LibraryActivity::loadGridProgress() {
 }
 
 uint16_t LibraryActivity::ordinalForRow(const int row) {
-  if (sort == Sort::RecentlyRead || row < 0 || row >= rowCount()) return UINT16_MAX;
+  if (historyView() || row < 0 || row >= rowCount()) return UINT16_MAX;
+  if (shelfMode) {
+    const int entry = shelfEntry(row);
+    return entry < 0 ? UINT16_MAX : shelfOrdinals[entry];
+  }
   if (hasActiveFilter()) {
     const uint16_t sourceRow = filteredSourceRow(static_cast<uint16_t>(row));
     return sourceRow == UINT16_MAX ? UINT16_MAX : index.ordinalForRow(filterOrder, sourceRow);
@@ -438,7 +449,7 @@ uint16_t LibraryActivity::filteredSourceRow(const uint16_t row) const {
 }
 
 bool LibraryActivity::readBook(const int row, RecentBook& book, const bool fullPath) {
-  if (sort == Sort::RecentlyRead) {
+  if (historyView()) {
     const uint16_t historyRow =
         library::recentHistoryRow(row, RECENT_BOOKS.getCount(), recentRows, recentCount, descending);
     if (historyRow == UINT16_MAX) {
@@ -466,8 +477,12 @@ void LibraryActivity::applyFilter() {
   filterBits.reset();
   filterRanks.reset();
   filterSourceCount = 0;
-  if (sort == Sort::RecentlyRead) {
+  if (historyView()) {
     resolveRecents();
+    return;
+  }
+  if (shelfMode) {
+    buildShelf();
     return;
   }
   if (!hasActiveFilter() || !index.isOpen() || index.bookCount() == 0) return;
@@ -583,6 +598,8 @@ void LibraryActivity::applyFilter() {
 void LibraryActivity::resetViewport() {
   recentBadgeWork.reset();
   swipeDelete.close();
+  openSeries = -1;
+  openSeriesName.clear();
   selection = rowCount() || !mappedInput.hasTouchHardware() ? CONTROL_COUNT : 3;
   showSelection = !mappedInput.hasTouchHardware();
   topIndex = 0;
@@ -590,6 +607,8 @@ void LibraryActivity::resetViewport() {
   loadedGridPageStart = -1;
   nextGridCoverRow = -1;
   gridProgressRow = -1;
+  shelfChip = -1;
+  shelfCoverPage = shelfLoadingPage = -1;
   listNav.reset(selection - CONTROL_COUNT);
   uiReady = false;
   loadGridProgress();
@@ -656,7 +675,7 @@ void LibraryActivity::openSortPicker(const int selectedIndex) {
       const int method = selected - (buttonOnly ? 1 : 0);
       if (method < 0 || method > static_cast<int>(Sort::Genre)) return;
       sort = static_cast<Sort>(method);
-      if (!buttonOnly) descending = sort == Sort::DateAdded || sort == Sort::RecentlyRead;
+      if (!buttonOnly || shelfMode) descending = sort == Sort::DateAdded || sort == Sort::RecentlyRead;
     }
     SETTINGS.librarySortMethod = static_cast<uint8_t>(sort);
     SETTINGS.librarySortDescending = descending;
@@ -867,6 +886,15 @@ void LibraryActivity::latchInput() {
     buttonNavigator.onNextContinuous([&] { queueInput(Type::NextPage); });
     buttonNavigator.onPreviousContinuous([&] { queueInput(Type::PreviousPage); });
   } else {
+    // Holding Left or Right switches shelf tabs. Suppressing that release keeps
+    // Sort and Menu closed, and also stops the hold from being counted twice.
+    if (shelfMode && mappedInput.getHeldTime() >= TAB_HOLD_MS) {
+      for (const auto button : {MappedInputManager::Button::Left, MappedInputManager::Button::Right}) {
+        if (!mappedInput.isPressed(button)) continue;
+        mappedInput.suppressNextFrontRelease(button);
+        queueInput(button == MappedInputManager::Button::Left ? Type::LeftLongPress : Type::RightLongPress);
+      }
+    }
     if (mappedInput.wasReleased(MappedInputManager::Button::Left)) queueInput(Type::LeftRelease);
     if (mappedInput.wasReleased(MappedInputManager::Button::Right)) queueInput(Type::RightRelease);
     buttonNavigator.onRelease({MappedInputManager::Button::Down, MappedInputManager::Button::Down},
@@ -907,7 +935,9 @@ void LibraryActivity::loop() {
     return;
   }
   // Prepare at most one cover between input checks, then repaint the completed page.
-  if (gridEnabled())
+  if (shelfMode)
+    loadShelfCovers();
+  else if (gridEnabled())
     loadGridPageCovers();
   else
     resolveRecentBadgeWhileIdle();
@@ -915,6 +945,7 @@ void LibraryActivity::loop() {
 
 void LibraryActivity::handleInput(const LibraryInputBuffer::Event& input) {
   using Type = LibraryInputBuffer::Type;
+  if (shelfMode && handleShelfInput(input)) return;
   if (input.type == Type::TouchRelease && input.x >= 0 && input.y >= 0) {
     const auto header = TouchHeaderBackButton::headerRect(renderer, mappedInput);
     const auto back = TouchHeaderBackButton::layout(header).touchRect;
@@ -1589,6 +1620,10 @@ void LibraryActivity::render(RenderLock&&) {
   recentBadgeWork.reset();
   if (initialScanPending) {
     drawScanScreen(tr(STR_LIBRARY_SCANNING));
+    return;
+  }
+  if (shelfMode) {
+    renderShelf();
     return;
   }
   for (int pass = 0; pass < 8; ++pass) {

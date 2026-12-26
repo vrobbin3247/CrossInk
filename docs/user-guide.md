@@ -164,6 +164,24 @@ Library** to scan the card again. **Date Added** uses the file's creation time
 when available, so a copy tool that preserves old timestamps may affect its
 order.
 
+**Reading Dashboard theme:** Library becomes a shelf of covers, four to a page,
+with each book's progress. A panel below them names the selected book and, for
+one you are reading, shows its chapter and estimated time left. It lists every
+book on the card. **Recent** puts your
+reading history first, then the newest files.
+
+- **Up/Down** moves through books. Hold **Up/Down** to change page.
+- The **All**, **Reading**, **Unread**, **Done** and **Series** tabs sit above
+  every page: press **Up** from a page's first book. **Left/Right** then switch
+  tabs, **Down** returns to the books, and **Up** goes to the previous page.
+- Hold **Left/Right** to switch tabs straight from any book.
+- **Series** shows one stack per series, using the series details stored in your
+  EPUBs. The bar shows which book you are on. Open a stack to list its books,
+  and press **Back** to return. A series with one book on the card opens it.
+- **Sort**, **Menu** and holding **Confirm** work as above.
+- A cover is prepared the first time its page is shown, so new pages can take a
+  moment.
+
 ### 3.5 File Transfer Screen
 
 The File Transfer screen allows you to upload and manage files on the device.

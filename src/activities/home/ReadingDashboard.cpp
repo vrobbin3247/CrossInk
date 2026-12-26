@@ -9,6 +9,7 @@
 #include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
+#include <Txt.h>
 #include <Xtc.h>
 
 #include <algorithm>
@@ -37,7 +38,6 @@ constexpr int kShelfBooks = kMaxBooks - 1;
 constexpr int kCurrentCoverWidth = 116;
 constexpr int kCurrentCoverHeight = 174;
 constexpr int kCoverRadius = 6;
-constexpr int kProgressBarHeight = 5;
 constexpr int kChartBarHeight = 100;
 constexpr int kChartBarWidth = 39;
 constexpr int kIconSize = 32;
@@ -128,36 +128,6 @@ bool drawCoverFile(GfxRenderer& renderer, const std::string& path, const Rect& b
   return drawn;
 }
 
-void drawCover(GfxRenderer& renderer, const RecentBook& book, const Rect& box) {
-  if (box.width <= 0 || box.height <= 0) return;
-  bool drawn = drawCoverFile(renderer, thumbPath(book, box.width, box.height), box);
-  // Sizes other screens already cache. Used until this screen's own size exists.
-  constexpr int fallbacks[][2] = {{151, 226}, {296, 468}, {126, 190}};
-  for (const auto& size : fallbacks) {
-    if (drawn) break;
-    drawn = drawCoverFile(renderer, thumbPath(book, size[0], size[1]), box);
-  }
-  if (!drawn) {
-    const char* title = book.title.empty() ? book.path.c_str() : book.title.c_str();
-    const auto lines = renderer.wrappedText(UI_10_FONT_ID, title, box.width - 12, 4, EpdFontFamily::BOLD);
-    const int lineHeight = renderer.getLineHeight(UI_10_FONT_ID);
-    int y = box.y + (box.height - lineHeight * static_cast<int>(lines.size())) / 2;
-    for (const auto& line : lines) {
-      const int width = renderer.getTextWidth(UI_10_FONT_ID, line.c_str(), EpdFontFamily::BOLD);
-      renderer.drawText(UI_10_FONT_ID, box.x + (box.width - width) / 2, y, line.c_str(), true, EpdFontFamily::BOLD);
-      y += lineHeight;
-    }
-  }
-  renderer.maskRoundedRectOutsideCorners(box.x, box.y, box.width, box.height, kCoverRadius, Color::White);
-  renderer.drawRoundedRect(box.x, box.y, box.width, box.height, 1, kCoverRadius, true);
-}
-
-void drawSelectionFrame(GfxRenderer& renderer, const Rect& box) {
-  constexpr int offset = kSelectionThickness + 1;
-  renderer.drawRoundedRect(box.x - offset, box.y - offset, box.width + 2 * offset, box.height + 2 * offset,
-                           kSelectionThickness, kCoverRadius + offset, true);
-}
-
 void drawRule(const GfxRenderer& renderer, const Rect& area, const int y) {
   renderer.drawLine(area.x + kSideMargin, y, area.x + area.width - kSideMargin - 1, y);
 }
@@ -182,13 +152,6 @@ void dayInitial(const StrId id, char (&initial)[5]) {
   while (bytes > 0 && bytes < 4 && (static_cast<uint8_t>(name[bytes]) & 0xC0) == 0x80) ++bytes;
   memcpy(initial, name, bytes);
   initial[bytes] = '\0';
-}
-
-// Same flat bar as Lyra Carousel: solid for the part read, light dither for the rest.
-void drawProgressBar(const GfxRenderer& renderer, const int x, const int y, const int width, const float percent) {
-  renderer.fillRectDither(x, y, width, kProgressBarHeight, Color::LightGray);
-  const int filled = static_cast<int>(width * std::clamp(percent, 0.0f, 100.0f) / 100.0f);
-  if (filled > 0) renderer.fillRect(x, y, filled, kProgressBarHeight);
 }
 
 void formatDuration(const uint32_t seconds, char* buffer, const size_t length) {
@@ -374,6 +337,90 @@ uint32_t estimatedTimeLeft(const BookReadingStats& stats, const float progress) 
 }
 }  // namespace
 
+BookDetails bookDetails(const std::string& bookPath, const float progress) {
+  const std::string cachePath = FsHelpers::hasEpubExtension(bookPath)
+                                    ? Epub::resolveCachePathForFilePath(bookPath, "/.crosspoint")
+                                : FsHelpers::hasXtcExtension(bookPath) ? Xtc(bookPath, "/.crosspoint").getCachePath()
+                                                                       : Txt(bookPath, "/.crosspoint").getCachePath();
+  BookDetails details;
+  if (!Storage.exists(cachePath.c_str())) return details;
+  RecentBook book;
+  book.path = bookPath;
+  Data data;
+  loadChapterPosition(book, data);
+  details.chapter = data.chapter;
+  details.chapterCount = data.chapterCount;
+  details.timeLeftSeconds = estimatedTimeLeft(BookReadingStats::load(cachePath), progress);
+  return details;
+}
+
+void drawCover(GfxRenderer& renderer, const RecentBook& book, const Rect& box, const bool square) {
+  if (box.width <= 0 || box.height <= 0) return;
+  bool drawn = drawCoverFile(renderer, thumbPath(book, box.width, box.height), box);
+  // Sizes other screens already cache. Used until this screen's own size exists.
+  constexpr int fallbacks[][2] = {{151, 226}, {296, 468}, {126, 190}};
+  for (const auto& size : fallbacks) {
+    if (drawn) break;
+    drawn = drawCoverFile(renderer, thumbPath(book, size[0], size[1]), box);
+  }
+  if (!drawn) {
+    const char* title = book.title.empty() ? book.path.c_str() : book.title.c_str();
+    const auto lines = renderer.wrappedText(UI_10_FONT_ID, title, box.width - 12, 4, EpdFontFamily::BOLD);
+    const int lineHeight = renderer.getLineHeight(UI_10_FONT_ID);
+    int y = box.y + (box.height - lineHeight * static_cast<int>(lines.size())) / 2;
+    for (const auto& line : lines) {
+      const int width = renderer.getTextWidth(UI_10_FONT_ID, line.c_str(), EpdFontFamily::BOLD);
+      renderer.drawText(UI_10_FONT_ID, box.x + (box.width - width) / 2, y, line.c_str(), true, EpdFontFamily::BOLD);
+      y += lineHeight;
+    }
+  }
+  if (square) {
+    renderer.drawRect(box.x, box.y, box.width, box.height);
+    return;
+  }
+  renderer.maskRoundedRectOutsideCorners(box.x, box.y, box.width, box.height, kCoverRadius, Color::White);
+  renderer.drawRoundedRect(box.x, box.y, box.width, box.height, 1, kCoverRadius, true);
+}
+
+void drawSelectionFrame(GfxRenderer& renderer, const Rect& box, const bool square) {
+  constexpr int offset = kSelectionThickness + 1;
+  if (square) {
+    renderer.drawRect(box.x - offset, box.y - offset, box.width + 2 * offset, box.height + 2 * offset,
+                      kSelectionThickness, true);
+    return;
+  }
+  renderer.drawRoundedRect(box.x - offset, box.y - offset, box.width + 2 * offset, box.height + 2 * offset,
+                           kSelectionThickness, kCoverRadius + offset, true);
+}
+
+// Same flat bar as Lyra Carousel: solid for the part read, light dither for the rest.
+void drawProgressBar(const GfxRenderer& renderer, const int x, const int y, const int width, const float percent) {
+  renderer.fillRectDither(x, y, width, kProgressBarHeight, Color::LightGray);
+  const int filled = static_cast<int>(width * std::clamp(percent, 0.0f, 100.0f) / 100.0f);
+  if (filled > 0) renderer.fillRect(x, y, filled, kProgressBarHeight);
+}
+
+bool needsCover(const std::string& bookPath, const int width, const int height) {
+  RecentBook book;
+  book.path = bookPath;
+  const std::string path = thumbPath(book, width, height);
+  return !path.empty() && !Storage.exists(path.c_str()) && Storage.exists(bookPath.c_str());
+}
+
+void makeCover(GfxRenderer& renderer, const std::string& bookPath, const int width, const int height) {
+  if (FsHelpers::hasEpubExtension(bookPath)) {
+    Epub epub(bookPath, "/.crosspoint");
+    if (epub.load(true, true, Epub::XLocationLoadMode::Skip) &&
+        epub.generateThumbBmp(width, height, &renderer, SETTINGS.getReaderFontId())) {
+      return;
+    }
+  } else {
+    Xtc xtc(bookPath, "/.crosspoint");
+    if (xtc.load() && xtc.generateThumbBmp(static_cast<uint16_t>(width), static_cast<uint16_t>(height))) return;
+  }
+  LOG_ERR("HOME", "Cannot make cover thumbnail: %s", bookPath.c_str());
+}
+
 Shortcuts shortcuts(const bool hasPlugins, const bool trackStats) {
   Shortcuts result;
   const auto add = [&result](const Shortcut item) { result.items[result.count++] = item; };
@@ -476,25 +523,10 @@ bool generateMissingCovers(GfxRenderer& renderer, const Rect& area, const std::v
     const Rect box = i == 0 ? layout.cover : layout.shelfCover;
     const RecentBook& book = books[i];
     if (box.width <= 0 || box.height <= 0 || book.coverState == RecentBook::CoverState::Missing) continue;
-    const std::string path = thumbPath(book, box.width, box.height);
-    if (path.empty() || Storage.exists(path.c_str()) || !Storage.exists(book.path.c_str())) continue;
+    if (!needsCover(book.path, box.width, box.height)) continue;
     if (!shownProgress) GUI.drawPopup(renderer, tr(STR_LOADING));
     shownProgress = true;
-    if (FsHelpers::hasEpubExtension(book.path)) {
-      Epub epub(book.path, "/.crosspoint");
-      if (!epub.load(true, true, Epub::XLocationLoadMode::Skip) ||
-          !epub.generateThumbBmp(box.width, box.height, &renderer, SETTINGS.getReaderFontId())) {
-        LOG_ERR("HOME", "Cannot make cover thumbnail: %s", book.path.c_str());
-        continue;
-      }
-    } else {
-      Xtc xtc(book.path, "/.crosspoint");
-      if (!xtc.load() ||
-          !xtc.generateThumbBmp(static_cast<uint16_t>(box.width), static_cast<uint16_t>(box.height))) {
-        LOG_ERR("HOME", "Cannot make cover thumbnail: %s", book.path.c_str());
-        continue;
-      }
-    }
+    makeCover(renderer, book.path, box.width, box.height);
   }
   return shownProgress;
 }

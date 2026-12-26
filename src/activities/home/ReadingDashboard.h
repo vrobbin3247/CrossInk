@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "RecentBooksStore.h"
@@ -43,6 +44,24 @@ Shortcuts shortcuts(bool hasPlugins, bool trackStats);
 
 Data load(const std::vector<RecentBook>& books, const BookReadingStats& currentStats, float currentProgress,
           const GlobalReadingStats& globalStats);
+
+// Cover and progress pieces, shared with the Library shelf.
+constexpr int kProgressBarHeight = 5;
+// Home rounds its corners; the Library draws square ones.
+void drawCover(GfxRenderer& renderer, const RecentBook& book, const Rect& box, bool square = false);
+void drawSelectionFrame(GfxRenderer& renderer, const Rect& box, bool square = false);
+void drawProgressBar(const GfxRenderer& renderer, int x, int y, int width, float percent);
+// True when the book can have a thumbnail of this size but none is saved yet.
+bool needsCover(const std::string& bookPath, int width, int height);
+void makeCover(GfxRenderer& renderer, const std::string& bookPath, int width, int height);
+
+struct BookDetails {
+  uint32_t timeLeftSeconds = 0;  // Zero when unknown.
+  uint16_t chapter = 0;          // One-based; zero when unknown.
+  uint16_t chapterCount = 0;
+};
+// Chapter position and estimated time left for a book that is part-way read.
+BookDetails bookDetails(const std::string& bookPath, float progress);
 
 // The reader's own status bar (clock, date, battery as set) and the rule above area.
 void drawHeader(const GfxRenderer& renderer, const Rect& header, const Rect& area);
