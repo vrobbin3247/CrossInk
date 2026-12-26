@@ -1,3 +1,9 @@
+## Unreleased
+
+### Fixed
+
+- Build the simulator with macOS SDKs that lack floating-point `std::from_chars`.
+
 ## [v2.1.0] - 2026-12-22
 
 ### Added

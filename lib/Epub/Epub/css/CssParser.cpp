@@ -12,6 +12,14 @@
 #include <cmath>
 #include <cstring>
 #include <string_view>
+#if defined(__APPLE__)
+#include <stdlib.h>
+#include <xlocale.h>
+
+#include <cerrno>
+#include <clocale>
+#include <string>
+#endif
 #if defined(ARDUINO_ARCH_ESP32) && !defined(SIMULATOR) && !defined(CROSSINK_MEMORY_TEST)
 #include <esp_rom_crc.h>
 #endif
@@ -175,6 +183,27 @@ bool tryParseNumber(std::string_view s, T& out) {
   const auto r = std::from_chars(begin, end, out);
   return r.ec == std::errc{} && r.ptr == end;
 }
+
+#if defined(__APPLE__)
+// Older macOS SDKs lack floating-point from_chars. Use a C-locale conversion
+// with the same whole-token and decimal-format checks.
+bool tryParseNumber(std::string_view s, float& out) {
+  if (s.starts_with('+')) s.remove_prefix(1);
+  if (s.empty() || s.front() == '+' || std::isspace(static_cast<unsigned char>(s.front()))) return false;
+  const auto magnitude = s.starts_with('-') ? s.substr(1) : s;
+  if (iequalsAscii(magnitude.substr(0, 2), "0x")) return false;
+
+  const std::string token(s);
+  char* end = nullptr;
+  errno = 0;
+  const float parsed = strtof_l(token.c_str(), &end, LC_C_LOCALE);
+  if (end != token.c_str() + token.size() || (errno == ERANGE && (parsed == 0.0f || !std::isfinite(parsed)))) {
+    return false;
+  }
+  out = parsed;
+  return true;
+}
+#endif
 
 // Collect up to 4 whitespace-separated tokens for a CSS edge-value shorthand
 // (margin, padding, and the border-* family). Returns the number of tokens

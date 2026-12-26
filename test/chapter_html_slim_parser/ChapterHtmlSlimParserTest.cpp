@@ -2220,7 +2220,8 @@ TEST_F(ChapterHtmlSlimParserTest, LargerHeadingsWrapAndReserveTheirActualHeight)
 }
 
 TEST(CssFontSizeTest, StrictValuesAndCascade) {
-  for (const char* value : {"12badpx", "12foorem", "10vw", "12", "nanem", "-2em", "0px"}) {
+  for (const char* value : {"12badpx", "12foorem", "10vw", "12", "nanem", "-2em", "0px", "0x1p2em", "++1em", "1 em",
+                            "1e500em", "1e-500em"}) {
     EXPECT_FALSE(CssParser::parseInlineStyle(std::string("font-size: ") + value).hasFontSize()) << value;
   }
   for (const char* value : {"150%", "1.25em", "1rem", "12pt", "16px", "larger", "small", "inherit"}) {
@@ -2229,6 +2230,9 @@ TEST(CssFontSizeTest, StrictValuesAndCascade) {
   const auto style = CssParser::parseInlineStyle("font-size: 150%; font-size: nonsense");
   EXPECT_TRUE(style.hasFontSize());
   EXPECT_FLOAT_EQ(style.fontSize.value(), 150);
+  const auto signedSize = CssParser::parseInlineStyle("font-size: +1.25e0em");
+  EXPECT_TRUE(signedSize.hasFontSize());
+  EXPECT_FLOAT_EQ(signedSize.fontSize.value(), 1.25f);
 }
 }  // namespace
 
