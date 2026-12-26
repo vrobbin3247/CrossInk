@@ -339,26 +339,37 @@ bool LibraryActivity::handleShelfInput(const LibraryInputBuffer::Event& input) {
   const int count = rowCount();
   const int row = selection - CONTROL_COUNT;
   const auto focusRow = [this](const int next) {
-    shelfChip = -1;
+    shelfFocus = ShelfFocus::Books;
     selection = CONTROL_COUNT + next;
     requestUpdate();
   };
-  const auto focusTabs = [this] {
-    shelfChip = static_cast<int>(shelfFilter);
+  const auto focusSection = [this](const ShelfFocus section) {
+    shelfFocus = section;
     requestUpdate();
   };
   // A series with several books opens into its own list; Back returns.
-  const bool onStack = shelfFilter == ShelfFilter::Series && openSeries < 0 && shelfChip < 0 && row >= 0 &&
+  const bool onStack = shelfFilter == ShelfFilter::Series && openSeries < 0 &&
+                       shelfFocus == ShelfFocus::Books && row >= 0 &&
                        row < count && shelfSeries[row].size > 1;
-  const bool onTabs = shelfChip >= 0;
+  const bool onTabs = shelfFocus == ShelfFocus::Tabs;
+  const bool onSort = shelfFocus == ShelfFocus::Sort;
   const int pageStart = std::max(0, row) / SHELF_PAGE * SHELF_PAGE;
 
-  // The tabs sit above every page: Up from a page's first book reaches them,
-  // Down returns, and Up again continues to the previous page.
+  // Next and Previous come from touch readers, whose side keys step through the
+  // books: Up from a page's first book reaches the tabs, and Down returns.
   switch (input.type) {
+    case Type::SectionNext:
+    case Type::SectionPrevious: {
+      const int step = input.type == Type::SectionNext ? 1 : SHELF_SECTIONS - 1;
+      int section = (static_cast<int>(shelfFocus) + step) % SHELF_SECTIONS;
+      // An empty list has no books to stop on.
+      if (count == 0 && section == static_cast<int>(ShelfFocus::Books)) section = (section + step) % SHELF_SECTIONS;
+      focusSection(static_cast<ShelfFocus>(section));
+      return true;
+    }
     case Type::Next:
       if (count == 0)
-        focusTabs();
+        focusSection(ShelfFocus::Tabs);
       else if (onTabs)
         focusRow(pageStart);
       else
@@ -368,7 +379,7 @@ bool LibraryActivity::handleShelfInput(const LibraryInputBuffer::Event& input) {
       if (onTabs) {
         if (count > 0) focusRow(pageStart > 0 ? pageStart - 1 : count - 1);
       } else if (row == pageStart) {
-        focusTabs();
+        focusSection(ShelfFocus::Tabs);
       } else {
         focusRow(row - 1);
       }
@@ -384,24 +395,31 @@ bool LibraryActivity::handleShelfInput(const LibraryInputBuffer::Event& input) {
       // From a book, land on the new tab's first book rather than its tab.
       const int step = input.type == Type::RightLongPress ? 1 : SHELF_FILTERS - 1;
       selectShelfTab(static_cast<ShelfFilter>((static_cast<int>(shelfFilter) + step) % SHELF_FILTERS));
-      if (!onTabs && rowCount() > 0) shelfChip = -1;
+      if (!onTabs && rowCount() > 0) shelfFocus = ShelfFocus::Books;
       return true;
     }
     case Type::LeftRelease:
     case Type::RightRelease: {
-      if (!onTabs) return false;  // Sort, or Menu.
-      const int step = input.type == Type::RightRelease ? 1 : SHELF_FILTERS - 1;
-      selectShelfTab(static_cast<ShelfFilter>((shelfChip + step) % SHELF_FILTERS));
+      if (onSort) return false;  // Sort, or Menu.
+      const bool right = input.type == Type::RightRelease;
+      if (onTabs) {
+        const int step = right ? 1 : SHELF_FILTERS - 1;
+        selectShelfTab(static_cast<ShelfFilter>((static_cast<int>(shelfFilter) + step) % SHELF_FILTERS));
+      } else if (count > 0) {
+        focusRow((row + (right ? 1 : count - 1)) % count);
+      }
       return true;
     }
     case Type::ConfirmRelease:
     case Type::ConfirmLongPress:
-      if (!onTabs && !onStack) return false;  // Open the book, or show its actions.
+      if (!onTabs && !onStack && !onSort) return false;  // Open the book, or show its actions.
       pendingInput.clear();
       if (input.type == Type::ConfirmLongPress) {
         ignoreConfirmRelease = mappedInput.isPressed(MappedInputManager::Button::Confirm);
       }
-      if (onStack)
+      if (onSort)
+        openSortPicker();
+      else if (onStack)
         showShelfSeries(row);
       else if (count > 0)
         focusRow(pageStart);
@@ -418,7 +436,7 @@ bool LibraryActivity::handleShelfInput(const LibraryInputBuffer::Event& input) {
 
 void LibraryActivity::selectShelfTab(const ShelfFilter filter) {
   shelfFilter = filter;
-  shelfChip = static_cast<int>(filter);
+  shelfFocus = ShelfFocus::Tabs;
   openSeries = -1;
   openSeriesName.clear();
   if (filter == ShelfFilter::Series && !shelfSeriesBuilt) buildShelfSeries();
@@ -498,7 +516,8 @@ void LibraryActivity::renderShelf() {
     else
       renderer.drawRect(chipLeft, chipTop, width, kChipHeight);
     renderer.drawText(SMALL_FONT_ID, chipLeft + padding, chipTop + (kChipHeight - tiny) / 2, chipLabels[i], !active);
-    if (i == shelfChip) renderer.drawRect(chipLeft - 4, chipTop - 4, width + 8, kChipHeight + 8, 2, true);
+    if (i == static_cast<int>(shelfFilter) && shelfFocus == ShelfFocus::Tabs)
+      renderer.drawRect(chipLeft - 4, chipTop - 4, width + 8, kChipHeight + 8, 2, true);
     chipLeft += width + kChipGap;
   }
   const int sortRoom = right - chipLeft;
@@ -506,9 +525,13 @@ void LibraryActivity::renderShelf() {
   if (sortedWidth <= sortRoom) {
     renderer.drawText(SMALL_FONT_ID, right - sortedWidth, chipTop + (kChipHeight - tiny) / 2, sorted);
   } else if (std::max(sortNameWidth, prefixWidth) <= sortRoom) {
-    const int lineTop = chipTop + kChipHeight / 2 - tiny;
+    const int lineTop = chipTop + kChipHeight / 2 - tiny - 2;  // Room for the focus frame below.
     renderer.drawText(SMALL_FONT_ID, right - prefixWidth, lineTop, sortedPrefix);
     renderer.drawText(SMALL_FONT_ID, right - sortNameWidth, lineTop + tiny, sortName);
+  }
+  if (shelfFocus == ShelfFocus::Sort) {
+    const int width = sortedWidth <= sortRoom ? sortedWidth : std::max(sortNameWidth, prefixWidth);
+    renderer.drawRect(right - width - 6, chipTop - 6, width + 12, kChipHeight + 12, 2, true);
   }
   const int chipRule = chipTop + kChipHeight + 7;
   renderer.fillRect(left, chipRule, right - left, 1);
@@ -554,7 +577,7 @@ void LibraryActivity::renderShelf() {
     if (books > 1) drawStackSheets(renderer, front, std::min(books - 1, kStackInset / kSheetStep));
     ReadingDashboard::drawCover(renderer, rowScratch, front, true);
     if (books > 1) drawBookCountBadge(renderer, front, books);
-    if (row == selected && shelfChip < 0) ReadingDashboard::drawSelectionFrame(renderer, books > 1 ? box : front, true);
+    if (row == selected && shelfFocus == ShelfFocus::Books) ReadingDashboard::drawSelectionFrame(renderer, books > 1 ? box : front, true);
 
     const int entry = shelfEntry(row);
     const uint8_t status = entry < 0 ? 0 : shelfStatus[entry];
@@ -630,12 +653,15 @@ void LibraryActivity::renderShelf() {
 
   uiReady = false;
   if (actionPopup.processRender(renderer, mappedInput)) return;
-  const bool onTabs = shelfChip >= 0;
-  const char* confirmLabel = count == 0 ? "" : (onTabs ? tr(STR_SELECT) : tr(STR_OPEN));
+  const bool onSort = shelfFocus == ShelfFocus::Sort;
+  const char* confirmLabel = onSort       ? tr(STR_SELECT)
+                             : count == 0 ? ""
+                             : shelfFocus == ShelfFocus::Tabs ? tr(STR_SELECT)
+                                                              : tr(STR_OPEN);
   const auto labels =
       mappedInput.mapLabels(mappedInput.withBackArrow(query.empty() && openSeries < 0 ? tr(STR_HOME) : tr(STR_BACK)),
                             confirmLabel,
-                            onTabs ? tr(STR_DIR_LEFT) : tr(STR_SORT), onTabs ? tr(STR_DIR_RIGHT) : tr(STR_MENU));
+                            onSort ? tr(STR_SORT) : tr(STR_DIR_LEFT), onSort ? tr(STR_MENU) : tr(STR_DIR_RIGHT));
   GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
   if (pendingCacheDeletedFeedback) {
     GUI.drawPopup(renderer, tr(STR_BOOK_CACHE_DELETED));

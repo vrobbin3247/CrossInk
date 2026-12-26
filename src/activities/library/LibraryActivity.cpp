@@ -607,7 +607,7 @@ void LibraryActivity::resetViewport() {
   loadedGridPageStart = -1;
   nextGridCoverRow = -1;
   gridProgressRow = -1;
-  shelfChip = -1;
+  shelfFocus = ShelfFocus::Books;
   shelfCoverPage = shelfLoadingPage = -1;
   listNav.reset(selection - CONTROL_COUNT);
   uiReady = false;
@@ -897,10 +897,11 @@ void LibraryActivity::latchInput() {
     }
     if (mappedInput.wasReleased(MappedInputManager::Button::Left)) queueInput(Type::LeftRelease);
     if (mappedInput.wasReleased(MappedInputManager::Button::Right)) queueInput(Type::RightRelease);
+    // On the cover shelf a press moves between sections; in the list it moves between books.
     buttonNavigator.onRelease({MappedInputManager::Button::Down, MappedInputManager::Button::Down},
-                              [&] { queueInput(Type::Next); });
+                              [&] { queueInput(shelfMode ? Type::SectionNext : Type::Next); });
     buttonNavigator.onRelease({MappedInputManager::Button::Up, MappedInputManager::Button::Up},
-                              [&] { queueInput(Type::Previous); });
+                              [&] { queueInput(shelfMode ? Type::SectionPrevious : Type::Previous); });
     buttonNavigator.onContinuous({MappedInputManager::Button::Down, MappedInputManager::Button::Down},
                                  [&] { queueInput(Type::NextPage); });
     buttonNavigator.onContinuous({MappedInputManager::Button::Up, MappedInputManager::Button::Up},

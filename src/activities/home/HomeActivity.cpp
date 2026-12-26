@@ -2163,14 +2163,39 @@ void HomeActivity::handleReadingDashboardInput() {
   const int bookCount = std::min(static_cast<int>(recentBooks.size()), ReadingDashboard::kMaxBooks);
   const int count = bookCount + actions.count;
   minimalHomeNavIndex = std::clamp(minimalHomeNavIndex, 0, count - 1);
-  buttonNavigator.onPreviousPress([this, count] {
-    minimalHomeNavIndex = ButtonNavigator::previousIndex(minimalHomeNavIndex, count);
+
+  // Home has three sections: the current book, the recent covers and the shortcut
+  // row. The side buttons (Up/Down) jump between them; Left/Right move inside one.
+  constexpr int kSections = 3;
+  const std::array<int, kSections + 1> starts{0, std::min(bookCount, 1), bookCount, count};
+  int section = 0;
+  while (section < kSections - 1 && minimalHomeNavIndex >= starts[section + 1]) ++section;
+
+  const auto jumpSection = [this, &starts, section](const int step) {
+    int target = section;
+    do {
+      target = (target + step + kSections) % kSections;
+    } while (starts[target] == starts[target + 1]);  // Skip sections with nothing in them.
+    minimalHomeNavIndex = starts[target];
     requestUpdate();
-  });
-  buttonNavigator.onNextPress([this, count] {
-    minimalHomeNavIndex = ButtonNavigator::nextIndex(minimalHomeNavIndex, count);
+  };
+  const auto moveInSection = [this, &starts, section](const int step) {
+    const int first = starts[section];
+    const int size = starts[section + 1] - first;
+    if (size < 2) return;
+    minimalHomeNavIndex = first + (minimalHomeNavIndex - first + step + size) % size;
     requestUpdate();
-  });
+  };
+
+  if (mappedInput.wasPressed(MappedInputManager::Button::Up)) {
+    jumpSection(-1);
+  } else if (mappedInput.wasPressed(MappedInputManager::Button::Down)) {
+    jumpSection(1);
+  } else if (mappedInput.wasPressed(MappedInputManager::Button::Left)) {
+    moveInSection(-1);
+  } else if (mappedInput.wasPressed(MappedInputManager::Button::Right)) {
+    moveInSection(1);
+  }
 
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) {
     minimalMenuOpen = true;
@@ -2340,7 +2365,7 @@ void HomeActivity::render(RenderLock&&) {
                              ReadingDashboard::shortcuts(hasPlugins, SETTINGS.shouldTrackReadingStats(), hasFlashcards),
                              minimalHomeNavIndex);
       MinimalTheme::setHomeButtonHintSelection(-1);
-      const auto labels = mappedInput.mapLabels(tr(STR_MENU), tr(STR_OPEN), tr(STR_DIR_UP), tr(STR_DIR_DOWN));
+      const auto labels = mappedInput.mapLabels(tr(STR_MENU), tr(STR_OPEN), tr(STR_DIR_LEFT), tr(STR_DIR_RIGHT));
       GUI.drawButtonHints(renderer, labels.btn1, labels.btn2, labels.btn3, labels.btn4);
       displayHomeBuffer();
 

@@ -23,6 +23,8 @@ class LibraryInputBuffer {
     Previous,
     NextPage,
     PreviousPage,
+    SectionNext,  // Cover shelf: the side buttons move between its sections.
+    SectionPrevious,
     SwipeUp,
     SwipeDown,
     SwipeLeft,

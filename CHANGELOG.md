@@ -3,9 +3,11 @@
 ### Added
 
 - Add a Reading Dashboard theme for button-controlled readers: current book, reading time, a weekly chart, three
-  recent covers and a shortcut row on one Home screen.
+  recent covers and a shortcut row on one Home screen. The side buttons jump between those sections and Left/Right
+  move inside one.
 - Under the Reading Dashboard theme, show the Library as a cover shelf of every book, with progress, tabs for
-  All, Reading, Unread and Done, and a Series tab that stacks each series and opens into its books.
+  All, Reading, Unread and Done, and a Series tab that stacks each series and opens into its books. The side buttons jump between the tabs, books
+  and sort label, and Left/Right move inside them.
 - Add Flashcards to the Home screen when a dictionary is installed: it quizzes you on the words you have looked up
   while reading, shows their meanings, and brings back the ones you miss.
 

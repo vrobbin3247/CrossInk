@@ -116,6 +116,10 @@ Upon turning the device on for the first time, you will be placed on the **[Home
 
 The Home screen is the main menu. It shows the book you are reading and these entries: **[Browse Files](#33-browse-files-screen)**, **[Library](#34-library-screen)**, **OPDS Browser** (once you have added an OPDS server), **Reading Stats** and **Bookmarks**/**Clippings** (when there is something to show), **[File Transfer](#35-file-transfer-screen)**, and **[Settings](#36-settings)**. The layout depends on your **UI Theme**. To start reading, see **[Reading Mode](#4-reading-mode)**.
 
+**Reading Dashboard theme:** Home has three sections: the current book, the recent covers and the row of shortcuts.
+The side buttons (**Up/Down**) jump between sections, and the front **Left/Right** buttons move inside one. Both wrap
+around, so from the current book, **Up** then **Left** selects **Settings**.
+
 To add extra services, enable **Settings > System > Plugins**, then open
 **Home > Plugins**. See [Plugins](./sd-plugins.md) for Plugin Hub, manual
 installation, sign-in, updates, and removal.
@@ -170,15 +174,15 @@ one you are reading, shows its chapter and estimated time left. It lists every
 book on the card. **Recent** puts your
 reading history first, then the newest files.
 
-- **Up/Down** moves through books. Hold **Up/Down** to change page.
-- The **All**, **Reading**, **Unread**, **Done** and **Series** tabs sit above
-  every page: press **Up** from a page's first book. **Left/Right** then switch
-  tabs, **Down** returns to the books, and **Up** goes to the previous page.
-- Hold **Left/Right** to switch tabs straight from any book.
+- The screen has three sections: the tabs (**All**, **Reading**, **Unread**, **Done** and **Series**), the books,
+  and the **Sorted:** label. The side buttons (**Up/Down**) jump between them, as on Home.
+- The front **Left/Right** buttons move inside the section: from tab to tab, or from book to book and on to the next
+  page. With **Sorted:** selected, **Left** opens **Sort** and **Right** opens **Menu**.
+- Hold **Up/Down** to change page. Hold **Left/Right** to switch tabs straight from any book.
 - **Series** shows one stack per series, using the series details stored in your
   EPUBs. The bar shows which book you are on. Open a stack to list its books,
   and press **Back** to return. A series with one book on the card opens it.
-- **Sort**, **Menu** and holding **Confirm** work as above.
+- Holding **Confirm** works as above.
 - A cover is prepared the first time its page is shown, so new pages can take a
   moment.
 

@@ -119,7 +119,7 @@ void LibraryActivity::showShelfSeries(const int series) {
   } else {
     selection = CONTROL_COUNT + std::max(0, left);
   }
-  shelfChip = -1;
+  shelfFocus = ShelfFocus::Books;
   shelfCoverPage = shelfLoadingPage = -1;
   requestUpdate();
 }

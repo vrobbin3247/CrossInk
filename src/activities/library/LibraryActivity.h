@@ -142,7 +142,10 @@ class LibraryActivity final : public Activity {
   static constexpr int SHELF_PAGE = 4;
   bool shelfMode = false;
   ShelfFilter shelfFilter = ShelfFilter::All;
-  int shelfChip = -1;  // The active tab while the tabs are focused; -1 on a book.
+  // Which section the buttons act on: the tabs, the books, or "Sorted: ..." (Sort and Menu).
+  enum class ShelfFocus : uint8_t { Tabs, Books, Sort };
+  static constexpr int SHELF_SECTIONS = 3;
+  ShelfFocus shelfFocus = ShelfFocus::Books;
   // Matching books in sort order, and each one's percent read (or finished).
   std::unique_ptr<uint16_t[]> shelfOrdinals;
   std::unique_ptr<uint8_t[]> shelfStatus;
