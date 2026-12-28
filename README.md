@@ -6,9 +6,6 @@ flashcards made from the words you look up, faster button navigation, and readin
 
 **[Download the firmware](https://github.com/vrobbin3247/CrossInk/releases/latest)**
 
-BookOrbit sync is newer than the latest release. Until a new release is out, [build it yourself](#build-it-yourself)
-to get it.
-
 <table>
   <tr>
     <td align="center"><img src="./docs/images/fork/home.png" width="260" alt="Reading Dashboard Home screen" /><br/><em>Reading Dashboard Home</em></td>
