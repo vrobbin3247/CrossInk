@@ -1,10 +1,13 @@
 # CrossInk for the Xteink X4 Classic (personal fork)
 
 This fork of [CrossInk](https://github.com/uxjulia/CrossInk) 2.1.0 adds a denser Home screen, a cover-shelf Library,
-flashcards made from the words you look up, and faster button navigation. It has been tried on an Xteink X4 Classic
-only.
+flashcards made from the words you look up, faster button navigation, and reading progress sync to
+[BookOrbit](https://github.com/bookorbit/bookorbit). It has been tried on an Xteink X4 Classic only.
 
 **[Download the firmware](https://github.com/vrobbin3247/CrossInk/releases/latest)**
+
+BookOrbit sync is newer than the latest release. Until a new release is out, [build it yourself](#build-it-yourself)
+to get it.
 
 <table>
   <tr>
@@ -31,6 +34,7 @@ Screenshots are from the simulator, using public-domain titles with placeholder 
   back, and each round ends with a summary.
 - **Section buttons:** the side buttons jump between parts of a screen, so Settings is three presses from the current
   book.
+- **BookOrbit sync:** your reading position goes to a BookOrbit server as well as to your usual sync server.
 
 ## Buttons on Home and Library
 
@@ -40,6 +44,35 @@ Screenshots are from the simulator, using public-domain titles with placeholder 
 | Front Left / Right | Move inside the section | Move between books or tabs; on the sort label, **Sort** / **Menu** |
 | Hold a side button | | Change page |
 | Hold Left / Right | | Switch tab |
+
+## BookOrbit sync
+
+**Set up**
+
+1. In BookOrbit, open **Settings > KOReader** and choose **Create credentials**. This login is only for syncing. Use a
+   password you do not use elsewhere.
+2. On the reader, set up your usual sync server first. BookOrbit is sent to along with it, not instead of it.
+3. Open **Settings > System > Sync Server** and fill in the **BookOrbit** rows at the bottom (press Up to jump there):
+   - **BookOrbit URL:** an address the reader can reach, including `http://` or `https://`, such as
+     `http://192.168.1.20:3000`.
+   - **BookOrbit Username** and **BookOrbit Password:** the login from step 1.
+4. Put BookOrbit's own copy of each book on the reader. BookOrbit recognises a book by the file's contents, so a copy
+   with different metadata or a different cover is not matched.
+
+**What gets sent**
+
+- **Sync Book** and folder sync send your current position, even if BookOrbit is further ahead.
+- **Sync on Sleep**, when turned on, only moves BookOrbit forward.
+- Sync is one way. Reading in BookOrbit does not move your place on the reader.
+- If BookOrbit cannot be reached, your usual sync still completes.
+
+| The result screen says | Check |
+| --- | --- |
+| Server not reached | The address, including every dot; the server is running; the reader is on a network that can reach it |
+| Sign-in failed | The username and password |
+| Book not in library | The file on the reader is the same file BookOrbit has |
+
+The reader does not check the server's HTTPS certificate, so a self-signed one works. Use this on a network you trust.
 
 ## Install
 
