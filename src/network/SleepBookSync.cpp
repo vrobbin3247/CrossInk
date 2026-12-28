@@ -5,6 +5,8 @@
 #include <KOReaderCredentialStore.h>
 #include <Logging.h>
 
+#include "BookOrbitStore.h"
+#include "BookOrbitSync.h"
 #include "BookmarkSync.h"
 #include "ClippingsUpload.h"
 #include "CrossPointSettings.h"
@@ -52,15 +54,21 @@ void SleepBookSync::run(const std::string& path, const bool progressSafe, bool (
   const bool stats = KOREADER_STORE.getSyncStats() && SETTINGS.shouldTrackReadingStats();
   KOReaderProgress local{};
   const bool havePosition = progressSafe && ReadingSyncUpload::prepareProgress(path, local, nullptr, true);
-  if (!havePosition && !bookmarks && !clippings && !stats) return;
+  const bool bookOrbit = progressSafe && BOOKORBIT_STORE.isConfigured();
+  if (!havePosition && !bookOrbit && !bookmarks && !clippings && !stats) return;
   const std::string document = havePosition ? local.document : BookSyncFile::documentId(path);
-  if (document.empty() && !stats) return;
+  if (document.empty() && !stats && !bookOrbit) return;
   if (budgetExpired(&started) || !ensureConnected() || budgetExpired(&started)) return;
   // Do not gate healthy progress on any optional stream or use stale local
   // progress if the last save failed. Each enabled stream can try independently.
   if (havePosition) {
     syncProgress(local, started);
     local = {};
+  }
+  // Right after the reader's own position, ahead of the optional streams. Like
+  // the sync server, BookOrbit is only moved forward unattended.
+  if (bookOrbit && !budgetExpired(&started)) {
+    BookOrbitSync::send(path, true, budgetExpired, &started, true);
   }
   if (stats && !budgetExpired(&started)) {
     const auto result = ReadingSyncUpload::sleepReadingTime(budgetExpired, &started);

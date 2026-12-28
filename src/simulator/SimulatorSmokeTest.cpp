@@ -11253,6 +11253,12 @@ class SimulatorSmokeTest {
             if (std::getenv("CROSSINK_READING_TEST_RECOVERY_CANCEL")) addTap(MappedInputManager::Button::Down);
             addTap(MappedInputManager::Button::Confirm);
             inputScript.push_back(render("Explicit remote progress recovery", 100));
+            // A failed BookOrbit send keeps its result on screen until dismissed.
+            if (std::getenv("CROSSINK_BOOKORBIT_TEST_FAILING") &&
+                !std::getenv("CROSSINK_READING_TEST_RECOVERY_CANCEL")) {
+              addTap(MappedInputManager::Button::Confirm);
+              inputScript.push_back(render("Library after the BookOrbit failure", 100));
+            }
           }
           step = SmokeStep::ReaderInput;
           break;
@@ -11299,9 +11305,8 @@ class SimulatorSmokeTest {
             }
             activityManager.replaceActivity(std::make_unique<KOReaderSettingsActivity>(renderer, mappedInputManager));
             inputScript.push_back(render("Sync Server settings", 10));
-            // Up wraps to Send Metadata, then Document Matching.
-            addTap(mappedInputManager.menuButton(MappedInputManager::Button::Up));
-            addTap(mappedInputManager.menuButton(MappedInputManager::Button::Up));
+            // Up wraps past the three BookOrbit rows to Send Metadata, then Document Matching.
+            for (int i = 0; i < 5; ++i) addTap(mappedInputManager.menuButton(MappedInputManager::Button::Up));
             addTap(MappedInputManager::Button::Confirm);
             inputScript.push_back(render("Document Matching warning", 10));
             inputScript.push_back(assertActivity("Confirmation"));

@@ -135,6 +135,9 @@ class StatsUploadActivity final : public Activity {
   uint32_t statsUploaded = 0;
   uint32_t clippingsUploaded = 0;
   uint32_t statsFailed = 0;
+  uint32_t bookOrbitSent = 0;
+  uint32_t bookOrbitFailures = 0;
+  bool bookOrbitUnreachable = false;  // stop trying: every further book would wait out the timeout
   uint32_t clippingsFailed = 0;
   // ReadingStats scope: one request carries several books (fixed buffer, this action only).
   std::unique_ptr<char[]> batchBuffer;
@@ -219,6 +222,8 @@ class StatsUploadActivity final : public Activity {
   bool pushProgress(const std::string& bookPath);
   // Sends the queued positions; marks each book uploaded or failed.
   void flushProgressBatch();
+  // Copies the batch's saved positions to BookOrbit, one request per book.
+  void sendBatchToBookOrbit();
   void bookDone(const std::string& bookPath);
   // False only when the book definitely has no usable saved position.
   static bool hasUsableSavedPosition(const std::string& bookPath);

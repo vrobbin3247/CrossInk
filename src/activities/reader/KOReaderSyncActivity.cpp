@@ -15,6 +15,7 @@
 #include <cassert>
 #include <cmath>
 
+#include "BookOrbitStore.h"
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "Epub/EpubRenderMode.h"
@@ -36,6 +37,7 @@
 #include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+#include "network/BookOrbitSync.h"
 #include "network/ClippingsUpload.h"
 #include "network/ReadingSyncUpload.h"
 #include "network/WifiUtils.h"
@@ -162,8 +164,18 @@ void KOReaderSyncActivity::saveProgressAndReturn(const CrossPointPosition& posit
   }
   RecentBookProgress::saveCachedEpubPercent(*epub, position.spineIndex, position.pageNumber, pageCount);
   progressSucceeded = true;
+  sendToBookOrbit();
   if (!uploadExtras()) return;
   syncSucceeded = true;
+  // Show the result instead of returning straight to the book when BookOrbit missed out.
+  if (!folderSync && bookOrbitFailed()) {
+    {
+      RenderLock lock(*this);
+      state = SYNC_COMPLETE;
+    }
+    requestUpdate(true);
+    return;
+  }
   returnToSource();
 }
 
@@ -278,6 +290,7 @@ void KOReaderSyncActivity::markAutoReturn() { autoReturnAt = millis() + AUTO_RET
 
 void KOReaderSyncActivity::completeAlreadySynced() {
   progressSucceeded = true;
+  sendToBookOrbit();
   if (!uploadExtras()) return;
   syncSucceeded = true;
   if (folderSync) {
@@ -288,7 +301,7 @@ void KOReaderSyncActivity::completeAlreadySynced() {
     RenderLock lock(*this);
     state = SYNC_COMPLETE;
   }
-  markAutoReturn();
+  if (!bookOrbitFailed()) markAutoReturn();
   requestUpdate(true);
 }
 
@@ -560,6 +573,10 @@ void KOReaderSyncActivity::finishComparison(const KOReaderSyncClient::Error resu
   }
   if (!localProgress.valid || (result == KOReaderSyncClient::OK && !remotePosition.valid) ||
       (result != KOReaderSyncClient::OK && result != KOReaderSyncClient::NOT_FOUND)) {
+    // A sync server that cannot be read must not hold BookOrbit back.
+    if (localProgress.valid && result != KOReaderSyncClient::OK && result != KOReaderSyncClient::NOT_FOUND) {
+      sendToBookOrbit();
+    }
     {
       RenderLock lock(*this);
       state = SYNC_FAILED;
@@ -709,6 +726,7 @@ void KOReaderSyncActivity::performUpload() {
     result = KOReaderSyncClient::updateProgress(progress);
   }  // Destroy all payload strings before stats/clipping work below.
   preparedMetadata.reset();
+  sendToBookOrbit();
 
   if (result == KOReaderSyncClient::OK) {
     progressSucceeded = true;
@@ -738,7 +756,7 @@ void KOReaderSyncActivity::performUpload() {
     RenderLock lock(*this);
     state = UPLOAD_COMPLETE;
   }
-  if (smartSyncEnabled()) {
+  if (smartSyncEnabled() && !bookOrbitFailed()) {
     markAutoReturn();
   }
   requestUpdate(true);
@@ -763,9 +781,10 @@ void KOReaderSyncActivity::drawExtrasResults(const Rect textArea, int y, const b
     drawRow(tr(STR_STATS_PROGRESS_LBL), progressSucceeded ? tr(STR_DONE)
                                         : progressFailed  ? tr(STR_SYNC_FAILED_MSG)
                                                           : tr(STR_NONE_OPT));
-    // A failure before stats and clippings were tried has no results for them.
-    if (!extrasAttempted) return;
   }
+  if (bookOrbitResult) drawRow(tr(STR_BOOKORBIT), BookOrbitSync::statusLabel(*bookOrbitResult));
+  // A failure before stats and clippings were tried has no results for them.
+  if (!extrasAttempted && (withProgress || bookOrbitResult)) return;
   // Folder runs report overall stats once in their own summary, not per book.
   if (includeGlobalStats) {
     char status[128];
@@ -777,6 +796,27 @@ void KOReaderSyncActivity::drawExtrasResults(const Rect textArea, int y, const b
                                                                 extrasResult.statsHttpCode));
   drawRow(tr(STR_CLIPPINGS), ReadingSyncUpload::statusLabel(detail, sizeof(detail), extrasResult.clippings, true,
                                                             extrasResult.clippingsHttpCode));
+}
+
+bool KOReaderSyncActivity::bookOrbitFailed() const {
+  return bookOrbitResult && BookOrbitSync::failed(*bookOrbitResult);
+}
+
+void KOReaderSyncActivity::sendToBookOrbit() {
+  if (bookOrbitResult || exitingBatch || !BOOKORBIT_STORE.isConfigured()) return;
+  if (batchExitRequested()) return;  // the next step ends the batch
+  {
+    RenderLock lock(*this);
+    state = UPLOADING;
+    statusMessage = tr(STR_BOOKORBIT_SENDING);
+    epub.reset();
+  }
+  if (requestUpdateAndWait() != RequestUpdateResult::Rendered) {
+    LOG_ERR("KOSync", "Cannot render BookOrbit upload screen");
+  }
+  const auto result = BookOrbitSync::send(epubPath, false);
+  RenderLock lock(*this);
+  bookOrbitResult = result;
 }
 
 bool KOReaderSyncActivity::uploadExtras() {
@@ -1137,7 +1177,7 @@ void KOReaderSyncActivity::render(RenderLock&&) {
     top += UITheme::drawCenteredWrappedText(renderer, textArea, UI_10_FONT_ID, top, SyncLog::PATH, 1, true,
                                             EpdFontFamily::REGULAR, 4) +
            8;
-    if (extrasAttempted) drawExtrasResults(textArea, top, !progressSucceeded && !showReason);
+    if (extrasAttempted || bookOrbitResult) drawExtrasResults(textArea, top, !progressSucceeded && !showReason);
     if (folderSync && mappedInput.hasTouchHardware()) {
       const auto actions = bottomActionLayout(screen, metrics, 1);
       const char* labels[] = {tr(STR_SKIP_BOOK)};

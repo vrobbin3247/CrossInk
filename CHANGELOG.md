@@ -10,6 +10,9 @@
   and sort label, and Left/Right move inside them.
 - Add Flashcards to the Home screen when a dictionary is installed: it quizzes you on the words you have looked up
   while reading, shows their meanings, and brings back the ones you miss.
+- Send reading progress to BookOrbit alongside your usual sync server. Set the BookOrbit URL, username and password
+  (a KOReader sync login created in BookOrbit) at the bottom of Sync Server settings; progress is then sent by Sync
+  Book, folder sync and Sync on Sleep. The book file on the reader must be the same file BookOrbit has.
 
 ### Fixed
 

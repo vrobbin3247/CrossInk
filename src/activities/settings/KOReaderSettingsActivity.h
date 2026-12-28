@@ -7,6 +7,7 @@
 #include <string>
 
 #include "activities/Activity.h"
+#include "activities/util/KeyboardEntryActivity.h"
 #include "components/OptionPopup.h"
 #include "util/ButtonNavigator.h"
 
@@ -52,4 +53,6 @@ class KOReaderSettingsActivity final : public Activity {
   void buildListScreen(UiApp::ScreenType& screen);
 
   void handleSelection();
+  // Keyboard entry for one BookOrbit account field; `apply` stores the typed text.
+  void editBookOrbitField(StrId title, const std::string& current, InputType type, void (*apply)(const std::string&));
 };

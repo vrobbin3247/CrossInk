@@ -2042,10 +2042,10 @@ void CrossPointWebServer::handleGetSettings() const {
       }
       case SettingType::STRING: {
         doc["type"] = "string";
-        // Passwords are write-only in the web UI. Returning the KOReader
-        // value can expose credentials and, for legacy invalid data, emit
+        // Passwords are write-only in the web UI. Returning a stored sync
+        // password can expose credentials and, for legacy invalid data, emit
         // binary bytes that make the whole JSON response unparsable.
-        if (strcmp(s.key, "koPassword") == 0) {
+        if (strcmp(s.key, "koPassword") == 0 || strcmp(s.key, "bookOrbitPassword") == 0) {
           doc["value"] = "";
         } else if (s.stringGetter) {
           doc["value"] = s.stringGetter();

@@ -10,6 +10,7 @@
 #include "ProgressMapper.h"
 #include "activities/Activity.h"
 #include "activities/ScreenTransitionRefresh.h"
+#include "network/BookOrbitClient.h"
 #include "network/ReadingSyncUpload.h"
 
 struct Rect;
@@ -135,6 +136,8 @@ class KOReaderSyncActivity final : public Activity {
   bool background = false;  // the progress step failed (as opposed to stats or clippings)
   std::string bookTitle;    // from the EPUB once loaded; failure screens fall back to the file name
   bool extrasAttempted = false;
+  // Set once the BookOrbit copy was tried; independent of the sync server result.
+  std::optional<BookOrbitClient::Result> bookOrbitResult;
   bool exitingBatch = false;
   ReadingSyncUpload::ExtrasResult extrasResult;
   ReadingSyncUpload::GlobalStatsStep globalStatsFailedStep = ReadingSyncUpload::GlobalStatsStep::None;
@@ -168,6 +171,9 @@ class KOReaderSyncActivity final : public Activity {
   std::optional<KOReaderMetadata> preparedMetadata;
   void performUpload();
   bool uploadExtras();
+  // Sends the saved position to BookOrbit once, when an account is set up.
+  void sendToBookOrbit();
+  bool bookOrbitFailed() const;
   // Per-data result rows; `withProgress` adds a Progress row (failure screen).
   void drawExtrasResults(Rect textArea, int y, bool withProgress = false) const;
   bool consumeInitialConfirmRelease();

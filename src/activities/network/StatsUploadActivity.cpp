@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "BookOrbitStore.h"
 #include "ClippingStore.h"
 #include "CrossPointState.h"
 #include "HalClock.h"
@@ -26,6 +27,7 @@
 #include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
+#include "network/BookOrbitSync.h"
 #include "network/ClippingsUpload.h"
 #include "network/ReadingSyncUpload.h"
 #include "network/WifiUtils.h"
@@ -970,8 +972,29 @@ void StatsUploadActivity::flushProgressBatch() {
     for (const auto& bookPath : progressBatchPaths) failBook(bookPath, SyncPending::PROGRESS_BIT, reason);
   }
   std::vector<KOReaderProgress>().swap(progressBatch);
+  sendBatchToBookOrbit();
   progressBatchPaths.clear();
   requestUpdate();
+}
+
+void StatsUploadActivity::sendBatchToBookOrbit() {
+  if (bookOrbitUnreachable || !BOOKORBIT_STORE.isConfigured()) return;
+  for (const auto& bookPath : progressBatchPaths) {
+    const auto result = BookOrbitSync::send(bookPath, false);
+    const bool unreachable =
+        result == BookOrbitClient::Result::NETWORK_ERROR || result == BookOrbitClient::Result::AUTH_FAILED;
+    {
+      RenderLock lock(*this);
+      if (result == BookOrbitClient::Result::OK)
+        ++bookOrbitSent;
+      else if (BookOrbitSync::failed(result))
+        ++bookOrbitFailures;
+    }
+    if (unreachable) {
+      bookOrbitUnreachable = true;
+      return;
+    }
+  }
 }
 
 void StatsUploadActivity::pushStep() {
@@ -1753,6 +1776,15 @@ void StatsUploadActivity::render(RenderLock&&) {
                                                     EpdFontFamily::REGULAR, 4) +
                    24;
       }
+    }
+    if (bookOrbitSent + bookOrbitFailures > 0) {
+      char orbit[48];
+      if (bookOrbitFailures == 0)
+        snprintf(orbit, sizeof(orbit), "%u", static_cast<unsigned>(bookOrbitSent));
+      else
+        snprintf(orbit, sizeof(orbit), "%u (%u %s)", static_cast<unsigned>(bookOrbitSent),
+                 static_cast<unsigned>(bookOrbitFailures), tr(STR_FAILED_LOWER));
+      detailY += UITheme::drawCenteredStatusRow(renderer, area, UI_10_FONT_ID, detailY, tr(STR_BOOKORBIT), orbit) + 8;
     }
     char statsCount[48];
     char clippingsCount[48];

@@ -1,13 +1,16 @@
 #pragma once
 
+#include <KOReaderCredentialStore.h>
 #include <KOReaderSyncClient.h>
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 
 #include "StatsUploadClient.h"
 
+class Epub;
 struct BookReadingStats;
 namespace PreparedProgress {
 struct Saved;
@@ -15,6 +18,19 @@ struct Saved;
 
 // Foreground helpers shared by reader sync and the explicit folder upload.
 namespace ReadingSyncUpload {
+// A saved reading position in server terms, with the loaded book it came from.
+struct MappedPosition {
+  std::shared_ptr<Epub> epub;
+  int spineIndex = 0;
+  int pageNumber = 0;
+  int pageCount = 0;
+  std::string xpath;
+  float percentage = 0;
+};
+// `method` is how the receiving server identifies the book; it decides which
+// document the xpath refers to.
+bool mapSavedPosition(const std::string& path, DocumentMatchMethod method, MappedPosition& out,
+                      bool* localUnavailable = nullptr, bool cachedOnly = false);
 // Only saved, mappable EPUB positions qualify. Never invent progress for an unread book.
 // localUnavailable distinguishes missing/stale pagination from mapping or I/O failure.
 bool prepareProgress(const std::string& path, KOReaderProgress& progress, bool* localUnavailable = nullptr,

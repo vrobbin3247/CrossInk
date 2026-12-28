@@ -1,5 +1,6 @@
 #include "SettingsList.h"
 
+#include "BookOrbitStore.h"
 #include "sync/DocumentMatching.h"
 #include "util/ImageDisplayMode.h"
 
@@ -427,6 +428,27 @@ void forEachBaseSetting(SettingVisitor visitor, void* context) {
         KOREADER_STORE.saveToFile();
       },
       "koSyncBehavior", StrId::STR_SYNC_SERVER));
+  add(SettingInfo::DynamicString(
+      StrId::STR_BOOKORBIT_URL, [] { return BOOKORBIT_STORE.getServerUrl(); },
+      [](const std::string& v) {
+        BOOKORBIT_STORE.setServerUrl(v);
+        BOOKORBIT_STORE.saveToFile();
+      },
+      "bookOrbitUrl", StrId::STR_SYNC_SERVER));
+  add(SettingInfo::DynamicString(
+      StrId::STR_BOOKORBIT_USERNAME, [] { return BOOKORBIT_STORE.getUsername(); },
+      [](const std::string& v) {
+        BOOKORBIT_STORE.setUsername(v);
+        BOOKORBIT_STORE.saveToFile();
+      },
+      "bookOrbitUsername", StrId::STR_SYNC_SERVER));
+  add(SettingInfo::DynamicString(
+      StrId::STR_BOOKORBIT_PASSWORD, [] { return BOOKORBIT_STORE.getPassword(); },
+      [](const std::string& v) {
+        BOOKORBIT_STORE.setPassword(v);
+        BOOKORBIT_STORE.saveToFile();
+      },
+      "bookOrbitPassword", StrId::STR_SYNC_SERVER));
 
   // Legacy fields stay in JSON for one-time status bar migration; the web
   // editor uses /api/status-bars instead of exposing these controls.

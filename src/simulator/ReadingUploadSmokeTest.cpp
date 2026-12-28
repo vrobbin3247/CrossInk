@@ -6,12 +6,14 @@
 #include <HalStorage.h>
 #include <KOReaderCredentialStore.h>
 #include <Logging.h>
+#include <WiFi.h>
 #include <Xtc.h>
 
 #include <cstdlib>
 #include <cstring>
 #include <set>
 
+#include "BookOrbitStore.h"
 #include "ClippingStore.h"
 #include "CrossPointSettings.h"
 #include "activities/home/BookActions.h"
@@ -21,10 +23,17 @@
 #include "clippings/ClippingIdentity.h"
 #include "network/ClippingsUpload.h"
 #include "network/ReadingSyncUpload.h"
+#include "network/SleepBookSync.h"
 #include "util/FolderBookIterator.h"
 #include "util/StatsStorage.h"
 
 namespace {
+// A real book's first spine item is often a cover with no text to point at.
+int fixtureSpine() {
+  const char* spine = std::getenv("CROSSINK_READING_TEST_SPINE");
+  return spine ? std::atoi(spine) : 0;
+}
+
 void require(bool ok, const char* what) {
   if (!ok) {
     LOG_ERR("SMOKE", "Reading upload contract failed: %s", what);
@@ -86,6 +95,12 @@ bool prepareReadingUploadSmokeTest() {
   KOREADER_STORE.setSyncStats(!std::getenv("CROSSINK_READING_TEST_DISABLED"));
   KOREADER_STORE.setSyncClippings(!std::getenv("CROSSINK_READING_TEST_DISABLED"));
   SETTINGS.trackReadingStats = 1;
+  if (const char* bookOrbit = std::getenv("CROSSINK_BOOKORBIT_TEST_SERVER")) {
+    BOOKORBIT_STORE.setServerUrl(bookOrbit);
+    BOOKORBIT_STORE.setUsername("orbit");
+    BOOKORBIT_STORE.setPassword("orbit-password");
+    require(BOOKORBIT_STORE.saveToFile(), "BookOrbit account fixture");
+  }
 
   if (std::getenv("CROSSINK_KOSYNC_SETTINGS_TEST")) {
     KOREADER_STORE.setCustomHeader(0, "X-Proxy-Token", "fixture-secret");
@@ -131,7 +146,7 @@ bool prepareReadingUploadSmokeTest() {
     auto epub = std::make_shared<Epub>(path, "/.crosspoint");
     epub->setupCacheDir();
     require(epub->load(true, true), "fixture EPUB metadata");
-    require(EpubReaderUtils::saveProgress(*epub, 0, 2, 10), "fixture saved progress");
+    require(EpubReaderUtils::saveProgress(*epub, fixtureSpine(), 2, 10), "fixture saved progress");
     BookReadingStats stats;
     stats.sessionCount = 1;
     stats.totalReadingSeconds = 60;
@@ -154,14 +169,14 @@ bool prepareReadingUploadSmokeTest() {
   {
     Epub epub("/read/first.epub", "/.crosspoint");
     require(Storage.writeFile("/first-cache.txt", epub.getCachePath().c_str()), "cache path fixture");
-    require(EpubReaderUtils::saveProgress(epub, 0, 7, 10), "remote progress fixture");
+    require(EpubReaderUtils::saveProgress(epub, fixtureSpine(), 7, 10), "remote progress fixture");
     require(ReadingSyncUpload::prepareProgress("/read/first.epub", progress), "remote progress maps");
     expected["progress"] = progress.progress;
     expected["percentage"] = progress.percentage;
     serialized.clear();
     serializeJson(expected, serialized);
     require(Storage.writeFile("/remote-progress.json", serialized.c_str()), "remote position fixture");
-    require(EpubReaderUtils::saveProgress(epub, 0, 2, 10), "restore local fixture");
+    require(EpubReaderUtils::saveProgress(epub, fixtureSpine(), 2, 10), "restore local fixture");
   }
   require(!ReadingSyncUpload::prepareProgress("/read/unread.epub", progress), "unread book skipped");
   if (std::getenv("CROSSINK_READING_TEST_MISSING_CACHE")) {
@@ -255,6 +270,14 @@ bool prepareReadingUploadSmokeTest() {
       require(Storage.remove(path), "empty folder fixture");
   }
   LOG_INF("SMOKE", "Reading upload fixtures and mapping passed");
+  if (std::getenv("CROSSINK_READING_TEST_SLEEP")) {
+    KOREADER_STORE.setSyncOnSleep(true);
+    WiFi.mode(WIFI_STA);
+    WiFi.begin("reading-smoke");
+    SleepBookSync::run("/read/first.epub", true, [] { return true; });
+    LOG_INF("SMOKE", "Stats upload transport smoke passed");
+    std::_Exit(0);
+  }
   return true;
 }
 #endif

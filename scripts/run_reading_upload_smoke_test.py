@@ -37,12 +37,29 @@ def read_progress_snapshot(fs, name='progress-result.json'):
     return json.loads((fs / name).read_text())
 
 
+def partial_md5(path):
+    """KOReader's content id (lib/KOReaderSync/KOReaderDocumentId.cpp), which BookOrbit matches on."""
+    data = path.read_bytes()
+    digest = hashlib.md5()
+    for offset in [0] + [1024 << (2 * i) for i in range(11)]:
+        if offset < len(data):
+            digest.update(data[offset:offset + 1024])
+    return digest.hexdigest()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--program', type=Path, default=ROOT / '.pio/build/simulator/program')
     parser.add_argument('--mode', action='append', help='Run only the named scenarios (repeatable)')
     parser.add_argument('--touch', action='store_true', help='Include the touch Back check (requires a touch simulator)')
+    parser.add_argument('--bookorbit', choices=('ok', 'error'),
+                        help='Also set up a BookOrbit account; "error" makes it reject every upload')
+    parser.add_argument('--bookorbit-account', type=Path,
+                        help='Send to a real BookOrbit instead: a bookorbit.json with serverUrl, username, password')
+    parser.add_argument('--book', type=Path, help='EPUB to sync, such as a copy of one BookOrbit holds')
+    parser.add_argument('--spine', type=int, help='Chapter (spine index) for the saved position')
     args = parser.parse_args()
+    orbit = []
     requests = []
     second = []  # requests after the harness starts a second sync
     gets = []
@@ -57,6 +74,11 @@ def main():
 
         def do_GET(self):
             reply = {}
+            if self.path.startswith('/api/v1/koreader/'):
+                if mode == 'sleep-bookorbit-ahead':
+                    reply = {'percentage': 0.99, 'progress': '/body/DocFragment[1]', 'device': 'Web'}
+                self.reply_json(200, reply)
+                return
             if self.path.split('?', 1)[0] == '/api/v1/stats/streak':
                 reply = {'v': 1, 'anchor_day': 9769, 'streak': 0,
                          'history_b64': base64.b64encode(bytes(92)).decode()}
@@ -139,9 +161,21 @@ def main():
             self.end_headers()
             self.wfile.write(data)
 
+        def reply_json(self, status, reply):
+            data = json.dumps(reply).encode()
+            self.send_response(status)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Length', str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
         def do_PUT(self):
             nonlocal failed_document
             body = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
+            if self.path.startswith('/api/v1/koreader/'):
+                orbit.append((self.path, self.headers['x-auth-user'], self.headers['x-auth-key'], body))
+                self.reply_json(500 if args.bookorbit == 'error' else 200, {})
+                return
             assert self.headers['x-auth-user'] == 'smoke'
             assert self.headers['x-auth-key'] == hashlib.md5(b'smoke-password').hexdigest()
             (second if (fs / 'second-sync-started').exists() else requests).append((self.path, body))
@@ -187,7 +221,7 @@ def main():
         modes.extend((*positionless_menu, 'current-menu-remote-clipping'))
         if args.touch:
             modes += ['folder-done-touch']
-        modes += ['folder-done-confirm']
+        modes += ['folder-done-confirm', 'sleep', 'sleep-bookorbit-ahead']
         if args.mode:
             unknown = set(args.mode) - set(modes)
             if unknown:
@@ -198,12 +232,13 @@ def main():
             second.clear()
             gets.clear()
             probes.clear()
+            orbit.clear()
             failed_document = None
             with tempfile.TemporaryDirectory(prefix='crossink-reading-upload-') as directory:
                 fs = Path(directory) / 'fs_'
                 for folder in ('read/sub', 'read/.hidden', 'read-sibling'):
                     (fs / folder).mkdir(parents=True)
-                fixture = ROOT / 'test/epubs/test_reader_rendering_matrix.epub'
+                fixture = args.book or ROOT / 'test/epubs/test_reader_rendering_matrix.epub'
                 for book in ('read/first.epub', 'read/sub/second.EPUB', 'read/unread.epub',
                              'read/.hidden/hidden.epub', 'read-sibling/outside.epub'):
                     shutil.copy2(fixture, fs / book)
@@ -215,6 +250,16 @@ def main():
                 for key in tuple(env):
                     if key.startswith('CROSSINK_STATS_TEST_') or key.startswith('CROSSINK_READING_TEST_') and key != 'CROSSINK_READING_TEST_SERVER':
                         del env[key]
+                env.pop('CROSSINK_BOOKORBIT_TEST_SERVER', None)
+                if args.spine is not None:
+                    env['CROSSINK_READING_TEST_SPINE'] = str(args.spine)
+                if args.bookorbit:
+                    env['CROSSINK_BOOKORBIT_TEST_SERVER'] = f'http://127.0.0.1:{server.server_port}'
+                env.pop('CROSSINK_BOOKORBIT_TEST_FAILING', None)
+                if args.bookorbit == 'error':
+                    env['CROSSINK_BOOKORBIT_TEST_FAILING'] = '1'
+                if mode.startswith('sleep'):
+                    env['CROSSINK_READING_TEST_SLEEP'] = '1'
                 if mode.startswith('folder-skip-'):
                     env['CROSSINK_READING_TEST_SKIP_FAILED'] = '1'
                     if mode == 'folder-skip-clippings':
@@ -309,12 +354,25 @@ def main():
                 (fs / '.crosspoint').mkdir(exist_ok=True)
                 (fs / '.crosspoint/wifi.json').write_text(json.dumps({'lastConnectedSsid':'reading-smoke','credentials':[{'ssid':'reading-smoke','password':''}]}))
                 env['CROSSPOINT_SIM_WIFI_NETWORKS'] = 'reading-smoke:-40:open'
+                if args.bookorbit_account:
+                    (fs / '.crosspoint').mkdir(exist_ok=True)
+                    shutil.copy2(args.bookorbit_account, fs / '.crosspoint/bookorbit.json')
                 result = subprocess.run([str(args.program.resolve())], cwd=directory, env=env,
                                         capture_output=True, text=True, timeout=120)
                 log = result.stdout + result.stderr
+                if args.bookorbit_account:
+                    print('\n'.join(line for line in log.splitlines() if 'BookOrbit' in line))
                 if result.returncode or 'Stats upload transport smoke passed' not in log:
                     print(log[-12000:])
                     raise RuntimeError(f'{mode}: simulator failed ({result.returncode})')
+                if mode.startswith('sleep'):
+                    # Going to sleep still sends the position to the sync server; BookOrbit
+                    # gets it too, unless it is already further ahead.
+                    assert sum(path == '/syncs/progress' for path, _ in requests) == 1, (mode, requests)
+                    if args.bookorbit:
+                        assert len(orbit) == (0 if mode == 'sleep-bookorbit-ahead' else 1), (mode, orbit)
+                    print(f'PASS: {mode} sleep position upload (BookOrbit uploads: {len(orbit)})')
+                    continue
                 if mode in ('folder-mixed', 'folder-ask', 'folder-equal', 'folder-ask-cancel', 'folder-ask-skip',
                             'folder-ask-skip-landscape', 'folder-ask-exit-held'):
                     saved = read_progress_snapshot(fs)
@@ -613,6 +671,16 @@ def main():
                     slots = [parked[i:i + 384] for i in range(0, len(parked), 384)]
                     used = [slot for slot in slots if slot[0] == 1]
                     assert len(used) == 1 and used[0][4:20] == bytes.fromhex('ab' * 16), parked[:40]
+                if args.bookorbit:
+                    key = hashlib.md5(b'orbit-password').hexdigest()
+                    for path, user, sent_key, body in orbit:
+                        assert (path, user, sent_key) == ('/api/v1/koreader/syncs/progress', 'orbit', key), (mode, path)
+                        assert set(body) == {'document', 'progress', 'percentage', 'device', 'device_id'}, (mode, body)
+                        assert body['document'] == partial_md5(fixture) and body['progress'], (mode, body)
+                    if mode in ('current-upload', 'current-upload-crosspoint', 'current-equal', 'current-download',
+                                'current-ask-upload', 'current-ask-equal', 'folder-mixed', 'ok', 'auth'):
+                        assert orbit, (mode, 'nothing reached BookOrbit', log[-6000:])
+                    print(f'      BookOrbit uploads: {len(orbit)}')
                 print(f'PASS: {mode} reading sync activity, request scope and payloads')
     finally:
         server.shutdown()

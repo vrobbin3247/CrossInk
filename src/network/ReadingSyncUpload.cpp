@@ -27,8 +27,8 @@
 #include "sync/BookSyncFile.h"
 #include "sync/PreparedProgress.h"
 
-bool ReadingSyncUpload::prepareProgress(const std::string& path, KOReaderProgress& progress, bool* localUnavailable,
-                                        const bool cachedOnly) {
+bool ReadingSyncUpload::mapSavedPosition(const std::string& path, const DocumentMatchMethod method, MappedPosition& out,
+                                         bool* localUnavailable, const bool cachedOnly) {
   if (localUnavailable) *localUnavailable = false;
   if (!FsHelpers::hasEpubExtension(path)) return false;
   // ProgressMapper requires shared ownership. Release the whole EPUB before TLS.
@@ -49,7 +49,6 @@ bool ReadingSyncUpload::prepareProgress(const std::string& path, KOReaderProgres
   CrossPointPosition position{saved.spineIndex, saved.pageNumber, saved.pageCount};
   position.visibleTextOffset = saved.visibleTextOffset;
   position.hasVisibleTextOffset = saved.hasVisibleTextOffset;
-  const auto method = KOREADER_STORE.getMatchMethod();
   const auto mapped =
       ProgressMapper::toKOReader(epub, position,
                                  method == DocumentMatchMethod::FILENAME ? PositionCoordinateSpace::SourceDocument
@@ -57,6 +56,14 @@ bool ReadingSyncUpload::prepareProgress(const std::string& path, KOReaderProgres
   if (!mapped.valid || mapped.xpath.empty() || !std::isfinite(mapped.percentage) || mapped.percentage < 0 ||
       mapped.percentage > 1)
     return false;
+  out = {std::move(epub), saved.spineIndex, saved.pageNumber, saved.pageCount, mapped.xpath, mapped.percentage};
+  return true;
+}
+
+bool ReadingSyncUpload::prepareProgress(const std::string& path, KOReaderProgress& progress, bool* localUnavailable,
+                                        const bool cachedOnly) {
+  MappedPosition mapped;
+  if (!mapSavedPosition(path, KOREADER_STORE.getMatchMethod(), mapped, localUnavailable, cachedOnly)) return false;
   progress = {};
   progress.document = BookSyncFile::documentId(path);
   if (progress.document.empty()) return false;
@@ -66,16 +73,16 @@ bool ReadingSyncUpload::prepareProgress(const std::string& path, KOReaderProgres
   if (KOREADER_STORE.getSendMetadata()) {
     progress.metadata.emplace();
     progress.metadata->filename = path.substr(path.find_last_of('/') + 1);
-    progress.metadata->title = epub->getTitle();
-    progress.metadata->authors = epub->getAuthor();
-    progress.metadata->loadExtended(*epub);
+    progress.metadata->title = mapped.epub->getTitle();
+    progress.metadata->authors = mapped.epub->getAuthor();
+    progress.metadata->loadExtended(*mapped.epub);
   }
   if (KOREADER_STORE.supportsRichProgress()) {
     KOReaderRichPosition rich;
     rich.pctQ = static_cast<uint32_t>(mapped.percentage * 1000000.0f + 0.5f);
-    rich.spineIndex = saved.spineIndex;
-    rich.pageNumber = saved.pageNumber;
-    rich.totalPages = saved.pageCount;
+    rich.spineIndex = mapped.spineIndex;
+    rich.pageNumber = mapped.pageNumber;
+    rich.totalPages = mapped.pageCount;
     rich.xpath = mapped.xpath;
     progress.position = std::move(rich);
   }
