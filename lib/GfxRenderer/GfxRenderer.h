@@ -637,6 +637,8 @@ class GfxRenderer {
   void copyGrayscaleLsbBuffers() const;
   void copyGrayscaleMsbBuffers() const;
   void displayGrayBuffer(bool turnOffScreen = false) const;
+  // True while a waveform that a display call returned from still drives the panel.
+  bool isRefreshPending() const;
   void writeGrayscalePlaneStrip(bool lsbPlane, const uint8_t* scratch, int yStart, int numRows) const;
   bool shouldSkipImageBlanking() const;
   bool supportsStripGrayscale() const;

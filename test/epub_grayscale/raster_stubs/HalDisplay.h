@@ -76,6 +76,7 @@ class HalDisplay {
   void preconditionGrayscale(uint16_t, uint16_t, uint16_t, uint16_t) {}
   void copyGrayscaleLsbBuffers(const uint8_t*) {}
   void copyGrayscaleMsbBuffers(const uint8_t*) {}
+  bool isRefreshPending() const { return false; }
   void displayGrayBuffer(bool) { refreshHints.push_back(readerRefresh); }
   void writeGrayscalePlaneStrip(bool, const uint8_t*, uint16_t, uint16_t) {}
   bool shouldSkipImageBlanking() const { return false; }

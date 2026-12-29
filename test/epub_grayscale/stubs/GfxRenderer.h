@@ -22,6 +22,8 @@ class GfxRenderer {
   RenderMode mode = BW;
   bool deferredSupported = true;
   bool combinedBase = false;
+  bool refreshPending = false;
+  bool isRefreshPending() const { return refreshPending; }
   bool failBwBackup = false;
   bool absolute = false;
   bool absoluteSupported = true, directSupported = true, rejectBase = false;

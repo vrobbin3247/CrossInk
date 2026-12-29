@@ -35,31 +35,14 @@ inline bool allocateDeferredGrayscalePlanes(const GfxRenderer& renderer, Deferre
   return true;
 }
 
-// Separate-base drivers refresh BW while both AA planes render into PSRAM.
-// Combined drivers stage BW and AA before presenting once. Reuse these full
-// planes there too, avoiding repeated text traversal for each 80-row strip.
-// The framebuffer stays untouched, so no BW snapshot/restore. renderPlane()
-// draws one plane (clearScreen(0x00) already done, render mode set) and
-// returns false on failure, which drops the gray pass. Returns false, with
-// nothing displayed, on cleanup turns or when the panel/PSRAM cannot use this path:
-// the caller takes its blocking path.
+// Draws both AA planes into the PSRAM buffers. renderPlane() draws one plane
+// (clearScreen(0x00) already done, render mode set) and returns false on
+// failure. Leaves the renderer in BW.
 template <typename PlaneFn>
-bool displayDeferredGrayscale(GfxRenderer& renderer, int& pagesUntilFullRefresh, DeferredGrayscalePlanes& planes,
-                              PlaneFn&& renderPlane, [[maybe_unused]] const bool pairTextPlanes = false) {
-  if (pagesUntilFullRefresh <= 1) return false;
-  const bool combined = renderer.combinesGrayscaleBase();
-  if (!combined && !renderer.supportsDeferredGrayscaleBase()) return false;
-  if (!allocateDeferredGrayscalePlanes(renderer, planes)) return false;
+bool renderDeferredGrayscalePlanes(GfxRenderer& renderer, DeferredGrayscalePlanes& planes, PlaneFn&& renderPlane,
+                                   [[maybe_unused]] const bool pairTextPlanes) {
   auto& lsb = planes.lsb;
   auto& msb = planes.msb;
-  if (combined) {
-    LOG_DBG("READER", "Combined grayscale: preparing full-page planes");
-    renderer.displayGrayscaleBase(HalDisplay::FAST_REFRESH);
-  } else {
-    LOG_DBG("READER", "Deferred grayscale: preparing planes during base refresh");
-    renderer.displayGrayscaleBaseAsync(HalDisplay::FAST_REFRESH);
-  }
-  pagesUntilFullRefresh--;
   bool ok = true;
 #if defined(BOARD_HAS_PSRAM) || (defined(FREEINK_FB_PSRAM) && FREEINK_FB_PSRAM) || defined(CROSSINK_MEMORY_TEST)
   if (pairTextPlanes && !renderer.grayPlanesAreAbsolute()) {
@@ -82,10 +65,47 @@ bool displayDeferredGrayscale(GfxRenderer& renderer, int& pagesUntilFullRefresh,
     }
   }
   renderer.setRenderMode(GfxRenderer::BW);
+  return ok;
+}
+
+struct NoRefreshWork {
+  void operator()() const {}
+};
+
+// Separate-base drivers refresh BW while both AA planes render into PSRAM.
+// Combined drivers stage BW and AA before presenting once. Reuse these full
+// planes there too, avoiding repeated text traversal for each 80-row strip.
+// The framebuffer stays untouched, so no BW snapshot/restore. A renderPlane()
+// failure drops the gray pass. planesReady means the buffers already hold this
+// page, so renderPlane() is not called. whileRefreshing() runs only when the
+// panel is still refreshing after it was given the page; it must not draw into
+// the framebuffer or touch the display. Returns false, with nothing displayed,
+// on cleanup turns or when the panel/PSRAM cannot use this path: the caller
+// takes its blocking path.
+template <typename PlaneFn, typename RefreshWorkFn = NoRefreshWork>
+bool displayDeferredGrayscale(GfxRenderer& renderer, int& pagesUntilFullRefresh, DeferredGrayscalePlanes& planes,
+                              PlaneFn&& renderPlane, const bool pairTextPlanes = false, const bool planesReady = false,
+                              RefreshWorkFn&& whileRefreshing = RefreshWorkFn{}) {
+  if (pagesUntilFullRefresh <= 1) return false;
+  const bool combined = renderer.combinesGrayscaleBase();
+  if (!combined && !renderer.supportsDeferredGrayscaleBase()) return false;
+  if (!allocateDeferredGrayscalePlanes(renderer, planes)) return false;
+  if (combined) {
+    LOG_DBG("READER", "Combined grayscale: preparing full-page planes");
+    renderer.displayGrayscaleBase(HalDisplay::FAST_REFRESH);
+  } else {
+    LOG_DBG("READER", "Deferred grayscale: preparing planes during base refresh");
+    renderer.displayGrayscaleBaseAsync(HalDisplay::FAST_REFRESH);
+  }
+  pagesUntilFullRefresh--;
+  const bool ok = planesReady || renderDeferredGrayscalePlanes(renderer, planes, renderPlane, pairTextPlanes);
   if (!combined) renderer.waitRefreshComplete();
   if (ok) {
-    renderer.copyGrayscalePlanes(lsb.get(), msb.get());
+    renderer.copyGrayscalePlanes(planes.lsb.get(), planes.msb.get());
     renderer.displayGrayBuffer();
+    // The driver has its own copy of the planes now, so the buffers are free.
+    // The cleanup below waits for the panel: this is the only idle stretch.
+    if (renderer.isRefreshPending()) whileRefreshing();
   }
   renderer.cleanupGrayscaleWithFrameBuffer();
   return true;

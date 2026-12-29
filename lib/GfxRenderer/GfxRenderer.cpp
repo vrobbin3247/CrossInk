@@ -3872,6 +3872,14 @@ bool GfxRenderer::supportsTextGrayscale() const {
 #endif
 }
 
+bool GfxRenderer::isRefreshPending() const {
+#ifdef SIMULATOR
+  return false;
+#else
+  return display.isRefreshPending();
+#endif
+}
+
 bool GfxRenderer::combinesGrayscaleBase() const {
 #ifdef SIMULATOR
   return false;

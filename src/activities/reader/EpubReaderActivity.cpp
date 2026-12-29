@@ -7087,6 +7087,7 @@ void EpubReaderActivity::pageTurn(RenderLock& lock, bool isForwardTurn, const ch
 #if CROSSINK_SCALABLE_FONTS
   idleTtfLookahead.noteTurn(isForwardTurn, currentSpineIndex, section ? section->currentPage : -1);
 #endif
+  pendingTurnDirection = isForwardTurn ? 1 : -1;
   lastPageTurnTime = millis();
   requestUpdate();
 }
@@ -7094,6 +7095,7 @@ void EpubReaderActivity::pageTurn(RenderLock& lock, bool isForwardTurn, const ch
 // TODO: Failure handling
 void EpubReaderActivity::render(RenderLock&& lock) {
   suspendNextChapterBuild();
+  turnDirection = std::exchange(pendingTurnDirection, 0);
   lastPresentedPage = -1;
 #if CROSSINK_APP_CAP_TOUCH
   ++footnoteTouchFrame;
@@ -7278,6 +7280,7 @@ void EpubReaderActivity::render(RenderLock&& lock) {
 
   bool resumeUsingMatchingCache = false;
   if (!section) {
+    pagePrerender.drop();  // drawn from the chapter layout that is being replaced
     if (!activeFootnotePreview && pendingFootnotePreviewAnchor.empty())
       syncPageReadingPaceLayout(viewportWidth, viewportHeight);
     preparedNextSpineIndex = -1;
@@ -8566,11 +8569,15 @@ bool EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int fo
     unsigned long previewDone = started;
     unsigned long fontsDone = started;
     unsigned long bwDone = started;
+    unsigned long presented = 0;  // set when work for the next page follows the display
     bool composed = false;
+    bool prerendered = false;
     ~RenderTiming() {
+      const unsigned long ended = presented ? presented : millis();
       if (composed)
-        LOG_DBG("ERS", "Page render ms: preview=%lu fonts=%lu draw=%lu display=%lu total=%lu", previewDone - started,
-                fontsDone - previewDone, bwDone - fontsDone, millis() - bwDone, millis() - started);
+        LOG_DBG("ERS", "Page render ms: preview=%lu fonts=%lu draw=%lu display=%lu total=%lu prerendered=%d",
+                previewDone - started, fontsDone - previewDone, bwDone - fontsDone, ended - bwDone, ended - started,
+                prerendered ? 1 : 0);
     }
   } timing;
 #endif
@@ -8593,6 +8600,25 @@ bool EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int fo
 #if defined(ENABLE_SERIAL_LOG) && LOG_LEVEL >= 2
   timing.previewDone = millis();
 #endif
+  const auto wantsTextGrayscale = [&](const Page& drawn) {
+    return renderer.supportsTextGrayscale() && SETTINGS.textAntiAliasing && ReaderUtils::readerForegroundBlack() &&
+           drawn.hasText() && !sdFontSystem.fontUsesMonochromeRaster(renderer, fontId, SETTINGS.sdFontFamilyName);
+  };
+  const auto prerenderKey = [&](const int pageIndex) {
+    // The page count grows while a chapter is being laid out. It only changes
+    // how a page looks through highlights, which may be matched by it.
+    const int pageCount = CLIPPINGS.hasClippings() ? section->pageCount : 0;
+    return ReaderUtils::PrerenderKey{
+        currentSpineIndex,        pageIndex, pageCount, fontId, orientedMarginLeft, orientedMarginTop,
+        CLIPPINGS.clippingCount()};
+  };
+  // Was this page drawn while the previous one refreshed? take() runs on every
+  // presented render, so a repaint that is not a page turn drops the copy.
+  const bool prerendered =
+      updatePanel && section && pagePrerender.take(prerenderKey(section->currentPage), turnDirection) &&
+      pagePrerender.bytes() == renderer.getBufferSize() && !page->hasImages() && !activeFootnotePreview &&
+      pagesUntilFullRefresh > 1 && !pendingManualPageTurns.hasPending() && wantsTextGrayscale(*page);
+
   // Font prewarm: scan pass accumulates text, then prewarm, then real render.
   // SD fonts depend on the prepared bitmap cache; drawing after a failed
   // prewarm would turn every unavailable glyph into a replacement symbol.
@@ -8600,7 +8626,8 @@ bool EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int fo
   if (auto* fcm = renderer.getFontCacheManager()) {
     const auto prewarmVisibleText = [&]() {
       pageRenderScope.emplace(*fcm, FontCacheManager::PreparationPolicy::Normal);
-      page->renderText(renderer, fontId, orientedMarginLeft, orientedMarginTop);  // scan pass
+      // A prerendered page has its glyphs drawn already; only the status bar is new.
+      if (!prerendered) page->renderText(renderer, fontId, orientedMarginLeft, orientedMarginTop);  // scan pass
       // The status-bar title can route to the same SD fallback as the page. Scan
       // it into this batch before rendering so it does not evict page glyphs.
       renderStatusBar();
@@ -8657,9 +8684,7 @@ bool EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int fo
   const ReaderUtils::ReaderRefreshScope readerRefresh(renderer, refreshContent, updatePanel);
   const bool foregroundBlack = ReaderUtils::readerForegroundBlack();
   bool needsImageGrayscale = !renderer.isDisplayInverted() && SETTINGS.imageGrayscale && pageHasImages;
-  bool needsTextGrayscale = renderer.supportsTextGrayscale() && SETTINGS.textAntiAliasing && foregroundBlack &&
-                            page->hasText() &&
-                            !sdFontSystem.fontUsesMonochromeRaster(renderer, fontId, SETTINGS.sdFontFamilyName);
+  bool needsTextGrayscale = wantsTextGrayscale(*page);
   const int contentBottom = renderer.getScreenHeight() - orientedMarginBottom;
 
   // The pending count excludes the page currently being rendered. Decide
@@ -8668,7 +8693,7 @@ bool EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int fo
   // the final page will immediately replace.
   bool deferQueuedTurnRendering = false;
   if (updatePanel) {
-    const bool canDeferRendering = needsTextGrayscale || pageHasImages;
+    const bool canDeferRendering = !prerendered && (needsTextGrayscale || pageHasImages);
     if (canDeferRendering && pendingManualPageTurns.hasPending()) {
       queuedTurnRendering.beginDecision();
       deferQueuedTurnRendering = queuedTurnRendering.finishDecision(pendingManualPageTurns.hasPending());
@@ -8714,8 +8739,10 @@ bool EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int fo
                           footnoteDepth.load(std::memory_order_relaxed));
   }
 #endif
+  // The page being drawn: the one on screen, then its neighbour while prerendering.
+  int composedPage = section ? section->currentPage : -1;
   const auto finalizeBufferComposition = [&]() {
-    drawClippingHighlights(*page, fontId, orientedMarginTop, orientedMarginLeft);
+    drawClippingHighlights(*page, fontId, orientedMarginTop, orientedMarginLeft, composedPage);
     drawPublisherPageMarkers(renderer, *page, orientedMarginTop, contentBottom, foregroundBlack);
 #if CROSSINK_APP_CAP_TOUCH
     if (activeFootnotePreview) {
@@ -8792,11 +8819,16 @@ bool EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int fo
     loan.end();
     renderer.clearScreen(ReaderUtils::readerBackgroundColor());
   }
-  composePageBuffer();
+  if (prerendered) {
+    memcpy(renderer.getFrameBuffer(), pagePrerender.data(), pagePrerender.bytes());
+  } else {
+    composePageBuffer();
+  }
   renderStatusBar();
 #if defined(ENABLE_SERIAL_LOG) && LOG_LEVEL >= 2
   timing.bwDone = millis();
   timing.composed = true;
+  timing.prerendered = prerendered;
 #endif
   if (updatePanel && SdCardFont::takeCorruptGlyphNotice()) {
     pendingFontDamagedToast = true;
@@ -8946,18 +8978,72 @@ bool EpubReaderActivity::renderContents(std::unique_ptr<Page> page, const int fo
   // Defer the ordinary entry scrub to the next turn, rather than treating
   // the fast entry as a strong cleanup and restarting the whole cadence.
   int deferredRefreshCountdown = trySinglePassEntry ? 2 : pagesUntilFullRefresh;
+  const auto drawGrayPlane = [&]() {
+    composeGrayscaleBuffer();
+    return true;
+  };
+  // Runs while the panel refreshes this page, on panels whose driver returns
+  // early (UC8179, UC8279). It draws the page the next turn will most likely
+  // show into off-screen buffers, so the screen and framebuffer stay as they are.
+  const auto prerenderNextPage = [&]() {
+#if defined(ENABLE_SERIAL_LOG) && LOG_LEVEL >= 2
+    timing.presented = millis();
+#endif
+    // Nothing to prepare when the next turn is due a full refresh, which would
+    // not use the copy. A chapter still being laid out is fine: loadPage() reads
+    // its finished pages, as it did for the page on screen.
+    if (!section || activeFootnotePreview || deferredRefreshCountdown <= 1 || pendingManualPageTurns.hasPending()) {
+      return;
+    }
+    const int target = section->currentPage + (turnDirection < 0 ? -1 : 1);
+    if (target < 0 || target >= static_cast<int>(section->pageCount)) return;
+    auto* fcm = renderer.getFontCacheManager();
+    if (!fcm || !MemoryBudget::hasHeap(MemoryBudget::snapshot(), IDLE_SD_FONT_PREWARM_MIN_FREE,
+                                       IDLE_SD_FONT_PREWARM_MIN_MAX_ALLOC)) {
+      return;
+    }
+    const unsigned long startedAt = millis();
+    auto next = section->loadPage(target);
+    if (!next || next->hasImages() || !wantsTextGrayscale(*next)) return;
+    uint8_t* const bw = pagePrerender.buffer(renderer.getBufferSize());
+    if (!bw) return;
+    // The page on screen is with the panel now; from here the drawing lambdas
+    // above work on the neighbour.
+    pageRenderScope.reset();
+    page = std::move(next);
+    composedPage = target;
+    auto scope = fcm->createPrewarmScope();
+    page->renderText(renderer, fontId, orientedMarginLeft, orientedMarginTop);  // scan pass
+    // Glyphs that could not be cached may be missing from the drawing.
+    if (!scope.endScanAndPrewarm()) return;
+    renderer.beginStripTarget(bw, 0, renderer.getDisplayHeight());
+    renderer.clearScreen(ReaderUtils::readerBackgroundColor());
+    composePageBuffer();
+    renderer.endStripTarget();
+    if (!ReaderUtils::renderDeferredGrayscalePlanes(renderer, deferredGrayscalePlanes, drawGrayPlane,
+                                                    /*pairTextPlanes=*/true)) {
+      return;
+    }
+    pagePrerender.store(prerenderKey(target));
+    LOG_DBG("ERS", "Prerendered page %d in %lums", target, millis() - startedAt);
+  };
   if (needsAnyGrayscale && !pageHasImages &&
-      ReaderUtils::displayDeferredGrayscale(
-          renderer, deferredRefreshCountdown, deferredGrayscalePlanes,
-          [&]() {
-            composeGrayscaleBuffer();
-            return true;
-          },
-          /*pairTextPlanes=*/!activeFootnotePreview)) {
+      ReaderUtils::displayDeferredGrayscale(renderer, deferredRefreshCountdown, deferredGrayscalePlanes, drawGrayPlane,
+                                            /*pairTextPlanes=*/!activeFootnotePreview, /*planesReady=*/prerendered,
+                                            prerenderNextPage)) {
     pagesUntilFullRefresh = deferredRefreshCountdown;
     if (trySinglePassEntry) LOG_DBG("OPEN", "Requested single-pass UC8179 EPUB entry");
     presentedPageUsesGrayscale = true;
     return true;
+  }
+  if (prerendered) {
+    // The panel could not take the prepared planes, so they are drawn again
+    // below and need the page's glyphs after all.
+    if (auto* fcm = renderer.getFontCacheManager()) {
+      pageRenderScope.emplace(*fcm, FontCacheManager::PreparationPolicy::Normal);
+      page->renderText(renderer, fontId, orientedMarginLeft, orientedMarginTop);
+      if (!pageRenderScope->endScanAndPrewarm()) LOG_ERR("ERS", "Font prewarm failed for gray text (font=%d)", fontId);
+    }
   }
   const bool tiledGrayscale = needsAnyGrayscale && renderer.supportsStripGrayscale();
   const bool overlapRefresh =
@@ -9191,7 +9277,7 @@ bool EpubReaderActivity::openFootnoteAt(const int touchX, const int touchY) {
 #endif
 
 void EpubReaderActivity::drawClippingHighlights(const Page& page, const int fontId, const int orientedMarginTop,
-                                                const int orientedMarginLeft) const {
+                                                const int orientedMarginLeft, const int pageIndex) const {
   if (!section || !CLIPPINGS.hasClippings() || renderer.getRenderMode() != GfxRenderer::BW) {
     return;
   }
@@ -9199,10 +9285,10 @@ void EpubReaderActivity::drawClippingHighlights(const Page& page, const int font
   // Bounded to 256 bytes; keep rendering allocation-free.
   std::array<ClippingPageMatch, CLIPPING_MAX_PAGE_MATCHES> matches;
   uint16_t matchCount = 0;
-  if (section->pageCount == 0 || section->currentPage < 0 || section->currentPage >= section->pageCount) {
+  if (section->pageCount == 0 || pageIndex < 0 || pageIndex >= section->pageCount) {
     return;
   }
-  const auto currentPage = static_cast<uint16_t>(section->currentPage);
+  const auto currentPage = static_cast<uint16_t>(pageIndex);
   const uint16_t currentPageCount = section->pageCount;
   const uint32_t currentClippingLayoutSignature = clippingWordLayoutSignature(section->layoutSignature());
   const auto& clippings = CLIPPINGS.getClippings();

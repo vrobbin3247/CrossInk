@@ -33,6 +33,7 @@
 #include "FootnoteLinkTargets.h"
 #include "GlobalReadingStats.h"
 #include "ManualPageTurnQueue.h"
+#include "PagePrerender.h"
 #include "PluginReaderEvents.h"
 #include "ReaderButtonShortcuts.h"
 #include "ReaderProgressSaveDebouncer.h"
@@ -126,6 +127,10 @@ class EpubReaderActivity final : public Activity {
 
  private:
   ReaderUtils::DeferredGrayscalePlanes deferredGrayscalePlanes;
+  // The next page, drawn while the panel refreshes this one.
+  ReaderUtils::PagePrerender pagePrerender;
+  int8_t pendingTurnDirection = 0;  // +1 or -1 after a page turn, for the render that follows
+  int8_t turnDirection = 0;         // of the render in progress; 0 for any other repaint
   // The on-disk settings record also carries the dictionary family. Keeping it
   // out of the long-lived reader object matters on the C3: this activity is
   // allocated immediately before an EPUB section needs its largest block.
@@ -474,7 +479,8 @@ class EpubReaderActivity final : public Activity {
                       int orientedMarginBottom, int orientedMarginLeft, bool updatePanel);
   bool ensureGrayscaleStripScratch();
   void releaseGrayscaleStripScratch(bool force = false);
-  void drawClippingHighlights(const Page& page, int fontId, int orientedMarginTop, int orientedMarginLeft) const;
+  void drawClippingHighlights(const Page& page, int fontId, int orientedMarginTop, int orientedMarginLeft,
+                              int pageIndex) const;
   void renderStatusBar(bool onlyChapterCountBars = false) const;
   void refreshChapterCountStatusBars();
   int lastPresentedSpine = -1;

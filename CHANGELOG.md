@@ -14,6 +14,11 @@
   (a KOReader sync login created in BookOrbit) at the bottom of Sync Server settings; progress is then sent by Sync
   Book, folder sync and Sync on Sleep. The book file on the reader must be the same file BookOrbit has.
 
+### Changed
+
+- Prepare the next page while the screen refreshes, so turning to it starts sooner (CrossPoint #4518). Applies with
+  Text Anti-Aliasing on, to text pages on X4 Classic and X4 Pro screens with a UC8179 or UC8279 controller.
+
 ### Fixed
 
 - Build the simulator with macOS SDKs that lack floating-point `std::from_chars`.
