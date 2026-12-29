@@ -4,7 +4,9 @@
 #include <cstring>
 
 #define FOOTNOTE_NUMBER_LEN 32
-#define FOOTNOTE_HREF_LEN 96
+// Calibre-generated books with long file names and URL-encoded characters often
+// exceed 96 bytes ("Author-Title_split_012.html#_ftn3" encoded).
+#define FOOTNOTE_HREF_LEN 256
 inline constexpr uint16_t EPUB_MAX_FOOTNOTES_PER_PAGE = 16;
 
 struct FootnoteEntry {

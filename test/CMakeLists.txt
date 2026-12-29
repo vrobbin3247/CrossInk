@@ -278,3 +278,7 @@ add_subdirectory(xtc_parser)
 
 add_test(NAME EegoPanelIdleRegression
   COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/test/scripts/test_eego_panel_idle.py)
+add_test(NAME ButtonRemapReleaseRegression
+  COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/test/test_button_remap_release.py)
+add_test(NAME FindAnchorDuringBuildRegression
+  COMMAND ${Python3_EXECUTABLE} ${REPO_ROOT}/test/test_find_anchor_during_build.py)

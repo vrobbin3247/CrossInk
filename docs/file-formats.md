@@ -1299,7 +1299,14 @@ A missing or mismatched record falls back to individual chapter cache checks.
 
 ## `section.bin`
 
-### Version 135 (current development)
+### Version 136 (current development)
+
+Footnote link targets are stored in 256 bytes instead of 96, so each footnote entry
+in a page is wider. Ids in the anchor map are recorded on the page that holds the
+text following them. Complete sections use version 136 and suspended sections use
+`0xA2`.
+
+### Version 135
 
 Inline ornaments respect their container width, paragraph indent and neighboring text.
 Left floats use standalone image placement. PageImage uses bit 0 of its flags byte

@@ -24,17 +24,18 @@
 #include "SectionPageIndexSerialization.h"
 #include "ZipFile.h"
 #include "hyphenation/Hyphenator.h"
+#include "parsers/AnchorTextOffset.h"
 #include "parsers/ChapterHtmlSlimParser.h"
 
 namespace {
 constexpr uint32_t SECTION_CACHE_MAGIC = 0x535843FF;  // bytes: 0xFF, "CXS"
 
 // Skip 134 (0x86), used for suspended sections during ornament testing.
-constexpr uint8_t SECTION_FILE_VERSION = 135;
+constexpr uint8_t SECTION_FILE_VERSION = 136;
 // Suspended incremental build: valid pages plus LUTs and a parse-watermark trailer.
 // Change this with layout or payload changes so stale partial pages cannot resume
 // under a different layout contract.
-constexpr uint8_t SECTION_FILE_PARTIAL_VERSION = 0xA1;
+constexpr uint8_t SECTION_FILE_PARTIAL_VERSION = 0xA2;
 constexpr uint32_t SHAPING_STAMP_MAGIC = 0x31524853;  // "SHR1"
 constexpr uint32_t SHAPING_STAMP_BYTES = 7 * sizeof(uint32_t);
 
@@ -1704,10 +1705,15 @@ bool Section::buildSomeMore(const int maxPages, const bool singleParseStep) {
   }
 }
 
-bool Section::hasHtmlCache() const {
-  const std::string htmlPath =
-      chapterDirectory(*epub, "/content", spineIndex) + "/" + std::to_string(spineIndex) + ".html";
-  return Storage.exists(htmlPath.c_str());
+std::string Section::htmlCachePath() const {
+  return chapterDirectory(*epub, "/content", spineIndex) + "/" + std::to_string(spineIndex) + ".html";
+}
+
+bool Section::hasHtmlCache() const { return Storage.exists(htmlCachePath().c_str()); }
+
+std::optional<uint16_t> Section::findUnindexedAnchor(const std::string& anchor) const {
+  const auto offset = findAnchorTextOffset(htmlCachePath(), anchor);
+  return offset ? getPageForVisibleTextOffset(*offset) : std::nullopt;
 }
 
 bool Section::hasLayoutCache() const { return Storage.exists(filePath.c_str()); }
@@ -1715,7 +1721,8 @@ bool Section::hasLayoutCache() const { return Storage.exists(filePath.c_str()); 
 std::optional<uint16_t> Section::findAnchorDuringBuild(const std::string& anchor) const {
   if (!build_ || !build_->parser) return std::nullopt;
   for (const auto& [key, page] : build_->parser->getAnchors()) {
-    if (key == anchor) return page;
+    // Wait until the anchor's page is emitted, so the caller is never sent past the built pages.
+    if (key == anchor && page < builtPageCount_) return page;
   }
   return std::nullopt;
 }

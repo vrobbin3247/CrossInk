@@ -7767,7 +7767,9 @@ void EpubReaderActivity::render(RenderLock&& lock) {
 
     if (!pendingAnchor.empty()) {
       // Resolve from the pages laid out so far and/or the on-disk map (finalized or partial).
-      const auto page = section->findAnchor(pendingAnchor);
+      auto page = section->findAnchor(pendingAnchor);
+      // Ids on <span> are not in the map; look for this one in the chapter text.
+      if (!page) page = section->findUnindexedAnchor(pendingAnchor);
       if (page && static_cast<int>(*page) < static_cast<int>(section->pageCount)) {
         section->currentPage = *page;
         LOG_DBG("ERS", "Resolved anchor '%s' to page %d", pendingAnchor.c_str(), *page);

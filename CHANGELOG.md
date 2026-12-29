@@ -17,6 +17,15 @@
 ### Fixed
 
 - Build the simulator with macOS SDKs that lack floating-point `std::from_chars`.
+- Open footnote and in-book links on the page that holds their target, including notes in long paragraphs, tables
+  and drop-cap paragraphs (CrossPoint #4924). Books are indexed again the next time you open them.
+- Follow same-chapter links to notes marked with an inline `<span>` instead of landing at the start of the chapter
+  (CrossPoint #4887).
+- Keep footnote links with long target names working (CrossPoint #2722).
+- Finish button remapping when the buttons are released, so a held button no longer also moves the Settings cursor
+  (CrossPoint #4254).
+- Keep JPEG scaling inside the decoded image block, avoiding stray pixels at block edges (CrossPoint #4822).
+- Recognise the `&apos;` character entity (CrossPoint #3122).
 
 ## [v2.1.0] - 2026-12-22
 
