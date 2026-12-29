@@ -62,10 +62,15 @@ struct IntervalSink {
     storage();checkpointed=accepted;++rev;return true;
   }
 };
-struct Book {std::string getPath()const{return "/book";}std::string getCachePath()const{return "/cache";}};
+struct Book {std::string getPath()const{return "/book";}std::string getCachePath()const{return "/cache";}std::string getTitle()const{return "Book";}};
 bool statsLocked=false;
 int statsLockAcquires=0;
 namespace DailyReadingStats {bool checkpointIfDue(){assert(statsLocked);return true;}}
+uint32_t receiptSeconds=0;
+namespace ReceiptDay {
+bool checkpointIfDue(){assert(statsLocked);return true;}
+void record(uint32_t,const char*,const char*,uint32_t seconds){receiptSeconds+=seconds;}
+}
 struct Input {bool pending=false;bool hasPendingActivity()const{return pending;}};
 struct Queue {bool pending=false;bool hasPending()const{return pending;}};
 struct RenderLock {
@@ -120,6 +125,7 @@ int main(){
   // A second accepted turn coalesces without storage, preserving all seconds.
   nowMs=14000;halClock.second=13;r.recordCurrentPageReadingTime("side",true);r.render();
   assert(storageCalls==0 && r.dailyReadingSession.accepted==13);
+  assert(receiptSeconds==13);  // The reading receipt gets the same accepted seconds.
   r.pendingManualPageTurns.pending=true;r.shortcutPageTurnPending=true;
   nowMs=16000;r.checkpointReadingStatsWhenIdle();assert(storageCalls==0);
   r.pendingManualPageTurns.pending=false;r.shortcutPageTurnPending=false;

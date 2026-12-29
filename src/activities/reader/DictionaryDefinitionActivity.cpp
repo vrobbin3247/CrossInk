@@ -17,10 +17,13 @@
 #include <optional>
 
 #include "../settings/DictionarySelectActivity.h"
+#include "BookStatsTracking.h"
 #include "CrossPointSettings.h"
 #include "MappedInputManager.h"
 #include "Memory.h"
 #include "ReaderRefreshScope.h"
+#include "ReadingStatsUtils.h"
+#include "ReceiptDay.h"
 #include "SdCardFontSystem.h"
 #include "components/UITheme.h"
 #if CROSSINK_APP_CAP_TOUCH
@@ -35,6 +38,19 @@
 #include "util/TextPool.h"
 
 namespace {
+// Words for the reading receipt follow the same switches as the lookup history and reading stats.
+void noteForReceipt(const std::string& cachePath, const std::string& word, const LookupHistory::Status status,
+                    const bool logged) {
+  if (!logged || word.empty() || cachePath.empty() || status == LookupHistory::Status::NotFound ||
+      !BookStatsTracking::isEnabled(cachePath)) {
+    return;
+  }
+  ReadingStatsDateTime now;
+  if (getCurrentLocalDailyReadingDateTime(now)) {
+    ReceiptDay::recordWord(readingStatsDayIndex(now.date), word.c_str());
+  }
+}
+
 Rect dictionaryHeaderRect(const GfxRenderer& renderer, const int contentX, const int gutterWidth,
                           const int gutterHeight) {
   return UITheme::getHeaderRect(
@@ -361,6 +377,7 @@ void DictionaryDefinitionActivity::onEnter() {
   requestUpdate();
   // SD write overlaps the e-ink refresh kicked by requestUpdate() on the render task.
   LookupHistory::addWordIf(cachePath, historyWord, historyStatus, recordHistory);
+  noteForReceipt(cachePath, historyWord, historyStatus, recordHistory);
 
   // Seed the back-nav chain. The initial word is the newest history entry iff it
   // was just logged (same condition addWordIf applies internally).
@@ -1302,6 +1319,8 @@ void DictionaryDefinitionActivity::loop() {
         // Chain-forward records; chain-back-nav does not.
         LookupHistory::addWordIf(cachePath, controller.getLookupWord(),
                                  DictionaryLookupController::toHistStatus(controller.getFoundStatus()), willLog);
+        noteForReceipt(cachePath, controller.getLookupWord(),
+                       DictionaryLookupController::toHistStatus(controller.getFoundStatus()), willLog);
         break;
       }
       case DictionaryLookupController::LookupEvent::NotFoundDismissedBack:

@@ -83,6 +83,7 @@
 #include "ReaderUtils.h"
 #include "ReadingPace.h"
 #include "ReadingSessionStats.h"
+#include "ReceiptDay.h"
 #include "RecentBooksStore.h"
 #include "SdCardFont.h"
 #include "SdCardFontSystem.h"
@@ -1798,6 +1799,7 @@ void EpubReaderActivity::commitReadingStatsSession() {
   recordCurrentPageReadingTime("session_commit");
   readingSessionJournal.flush();
   commitReadingSession(stats, globalStats, sessionReadingSeconds, &readingSessionDates);
+  if (!ReceiptDay::flush()) LOG_ERR("RECEIPT", "Cannot save today's reading");
   sessionReadingSeconds = 0;
   readingSessionDates.reset();
   statsCheckpointRevision = 0;
@@ -2022,6 +2024,7 @@ void EpubReaderActivity::checkpointReadingStatsWhenIdle() {
     statsCheckpointRevision = readingSessionJournal.revision();
   }
   if (!DailyReadingStats::checkpointIfDue()) LOG_ERR("DailyStats", "Reading counters checkpoint deferred");
+  if (!ReceiptDay::checkpointIfDue()) LOG_ERR("RECEIPT", "Today's reading checkpoint deferred");
 }
 
 void EpubReaderActivity::flushDeferredReadingStats(const bool allowCheckpoint) {
@@ -2041,6 +2044,10 @@ void EpubReaderActivity::flushDeferredReadingStats(const bool allowCheckpoint) {
   if (!dailyReadingSession.accept(interval.end, interval.utcOffset, interval.seconds, sessionReadingSeconds,
                                   allowCheckpoint)) {
     LOG_ERR("DailyStats", "Cannot record accepted reading interval");
+  }
+  if (epub && interval.end.isValid()) {
+    ReceiptDay::record(readingStatsDayIndex(interval.end.date), epub->getPath().c_str(), epub->getTitle().c_str(),
+                       interval.seconds);
   }
   const unsigned long duration = millis() - startedAt;
   if (duration >= 20) LOG_DBG("SessionStats", "Reading stats storage took %lu ms", duration);
@@ -7067,6 +7074,7 @@ void EpubReaderActivity::pageTurn(RenderLock& lock, bool isForwardTurn, const ch
       if (statsTrackingActive) {
         stats.totalPagesTurned++;
         globalStats.totalPagesTurned++;
+        ReceiptDay::notePage();
       }
     }
   } else {
@@ -10275,6 +10283,7 @@ void EpubReaderActivity::startDailyReadingInterval() {
 
 bool EpubReaderActivity::checkpointReadingStatsBeforeRestart() {
   recordCurrentPageReadingTime("restart_checkpoint");
+  if (!ReceiptDay::flush()) LOG_ERR("RECEIPT", "Today's reading not saved before restart");
   bool saved = readingSessionJournal.checkpoint();
   if (epub) {
     if (statsTrackingActive || pendingStatsCommit) {

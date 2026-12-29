@@ -29,6 +29,7 @@
 #include "ReaderRefreshScope.h"
 #include "ReaderUtils.h"
 #include "ReadingSessionStats.h"
+#include "ReceiptDay.h"
 #include "RecentBooksStore.h"
 #include "XtcReaderChapterSelectionActivity.h"
 #include "XtcReaderMenuActivity.h"
@@ -729,6 +730,7 @@ void XtcReaderActivity::checkpointReadingStatsWhenIdle() {
     statsCheckpointRevision = readingSessionJournal.revision();
   }
   if (!DailyReadingStats::checkpointIfDue()) LOG_ERR("DailyStats", "Reading counters checkpoint deferred");
+  if (!ReceiptDay::checkpointIfDue()) LOG_ERR("RECEIPT", "Today's reading checkpoint deferred");
 }
 
 void XtcReaderActivity::flushDeferredReadingStats(const bool allowCheckpoint) {
@@ -749,6 +751,10 @@ void XtcReaderActivity::flushDeferredReadingStats(const bool allowCheckpoint) {
                                   allowCheckpoint)) {
     LOG_ERR("DailyStats", "Cannot record accepted reading interval");
   }
+  if (xtc && interval.end.isValid()) {
+    ReceiptDay::record(readingStatsDayIndex(interval.end.date), xtc->getPath().c_str(), xtc->getTitle().c_str(),
+                       interval.seconds);
+  }
   const unsigned long duration = millis() - startedAt;
   if (duration >= 20) LOG_DBG("SessionStats", "Reading stats storage took %lu ms", duration);
 }
@@ -761,6 +767,7 @@ void XtcReaderActivity::recordForwardPageTurn(const uint32_t seconds, const bool
   if (statsTrackingActive) {
     stats.totalPagesTurned++;
     globalStats.totalPagesTurned++;
+    ReceiptDay::notePage();
   }
 }
 
@@ -818,6 +825,7 @@ void XtcReaderActivity::commitReadingStats() {
     recordCurrentPageReadingTime("session_commit");
     readingSessionJournal.flush();
     commitReadingSession(stats, globalStats, sessionReadingSeconds, &readingSessionDates);
+    if (!ReceiptDay::flush()) LOG_ERR("RECEIPT", "Cannot save today's reading");
   }
   sessionReadingSeconds = 0;
   readingSessionDates.reset();
@@ -1734,6 +1742,7 @@ void XtcReaderActivity::startDailyReadingInterval() {
 
 bool XtcReaderActivity::checkpointReadingStatsBeforeRestart() {
   recordCurrentPageReadingTime("restart_checkpoint");
+  if (!ReceiptDay::flush()) LOG_ERR("RECEIPT", "Today's reading not saved before restart");
   bool saved = readingSessionJournal.checkpoint();
   if (xtc && (statsTrackingActive || pendingStatsCommit) &&
       !saveReadingSessionCheckpoint(stats, globalStats, sessionReadingSeconds, &readingSessionDates,

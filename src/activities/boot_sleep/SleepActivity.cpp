@@ -35,8 +35,10 @@
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "ImageFolderIndex.h"
+#include "NightOwlReceipt.h"
 #include "RecentBooksStore.h"
 #include "SleepCoverAssets.h"
+#include "activities/reader/DailyReadingStats.h"
 #include "activities/reader/ReaderUtils.h"
 #include "components/UITheme.h"
 #include "components/themes/dashboard/DashboardTheme.h"
@@ -668,6 +670,8 @@ void SleepActivity::paintSleepScreen() {
       return renderMinimalStatsSleepScreen();
     case (CrossPointSettings::SLEEP_SCREEN_MODE::DASHBOARD_SLEEP):
       return renderDashboardSleepScreen();
+    case (CrossPointSettings::SLEEP_SCREEN_MODE::NIGHT_OWL_SLEEP):
+      return renderNightOwlSleepScreen();
     default:
       return renderDefaultSleepScreen();
   }
@@ -1098,6 +1102,32 @@ void SleepActivity::renderDashboardSleepScreen() const {
   DashboardTheme theme;
   theme.drawSleepScreen(renderer, book, &bookStats, &globalStats, progressPercent, chapterTitle.c_str(),
                         sleepCoverFilterInvertsGeneratedScreen());
+  displayMonochromeSleepScreen();
+}
+
+void SleepActivity::renderNightOwlSleepScreen() const {
+  ReadingStatsDateTime now;
+  if (!getCurrentLocalDailyReadingDateTime(now)) {
+    LOG_ERR("SLP", "Night Owl receipt needs the date; showing the default screen");
+    return renderDefaultSleepScreen();
+  }
+  const uint32_t today = readingStatsDayIndex(now.date);
+  auto day = makeUniqueNoThrow<ReceiptDay::Day>();  // About 850 bytes, too large for the stack.
+  if (!day) LOG_ERR("SLP", "No memory for today's reading");
+  const bool readToday = day && ReceiptDay::load(today, *day);
+
+  uint32_t seconds = 0;
+  if (!DailyReadingStats::secondsFor(today, seconds)) LOG_ERR("SLP", "Cannot read today's reading time");
+  if (readToday) {
+    // The daily total skips very short sessions, so it can trail the books' own times.
+    uint32_t books = 0;
+    for (const auto& book : day->books) books += book.seconds;
+    seconds = std::max(seconds, books);
+  }
+
+  drawNightOwlReceipt(renderer, {now.date, readToday ? day.get() : nullptr, seconds,
+                                 GlobalReadingStats::load().currentReadingStreak(&now.date)});
+  if (sleepCoverFilterInvertsGeneratedScreen()) renderer.invertScreen();
   displayMonochromeSleepScreen();
 }
 

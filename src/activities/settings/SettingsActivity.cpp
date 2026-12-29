@@ -51,6 +51,7 @@
 #include "activities/network/WifiSelectionActivity.h"
 #include "activities/plugins/PluginCatalogActivity.h"
 #include "activities/reader/GlobalReadingStats.h"
+#include "activities/reader/ReceiptDay.h"
 #include "activities/util/ConfirmationActivity.h"
 #include "activities/util/IntervalSelectionActivity.h"
 #include "activities/util/KeyboardEntryActivity.h"
@@ -1730,8 +1731,9 @@ void SettingsActivity::toggleCurrentSetting() {
             std::make_unique<ConfirmationActivity>(renderer, mappedInput, tr(STR_RESET_ALL_TIME_STATS),
                                                    tr(STR_RESET_ALL_TIME_STATS_CONFIRM)),
             [this](const ActivityResult& result) {
-              if (!result.isCancelled && !GlobalReadingStats::resetLocal()) {
-                LOG_ERR("SET", "Failed to reset all-time reading stats");
+              if (!result.isCancelled) {
+                if (!GlobalReadingStats::resetLocal()) LOG_ERR("SET", "Failed to reset all-time reading stats");
+                ReceiptDay::reset();
               }
               requestUpdate();
             });

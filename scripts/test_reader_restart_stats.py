@@ -33,6 +33,8 @@ GlobalReadingStats savedGlobal;
 constexpr char GLOBAL_STATS_PATH[]="global";
 namespace StatsStorage { std::string localPath(const std::string& path) { return path; } }
 namespace DailyReadingStats { bool flush(){++dailyFlushes;return !dailyFails;} }
+int receiptFlushes=0;
+namespace ReceiptDay { bool flush(){++receiptFlushes;return true;} }
 bool BookReadingStats::save(const std::string&)const {
   ++bookWrites; if(bookFails)return false; savedBook=*this; return true;
 }
@@ -111,7 +113,7 @@ struct XtcReaderActivity:Reader {
 };
 void reset(){
  bookFails=globalFails=dailyFails=journalFails=s_blockDestructiveSave=restartFails=false;
- bookWrites=globalWrites=dailyFlushes=restarts=armed=transfers=0;
+ bookWrites=globalWrites=dailyFlushes=restarts=armed=transfers=receiptFlushes=0;
  savedBook={};savedGlobal={};assert(!lockHeld);
 }
 '''
@@ -120,6 +122,7 @@ CASES = r'''
 template<class T> void checkpoints(){
  reset();T r;
  assert(r.saveProgressBeforeRestart());
+ assert(receiptFlushes==1);  // The reading receipt's record is written before a restart too.
  assert(savedBook.totalReadingSeconds==65 && savedGlobal.totalReadingSeconds==65);
  assert(savedGlobal.totalSessions==1 && savedBook.sessionCount==1);
  assert(savedGlobal.readingHistoryAnchorDay==readingStatsDayIndex({2026,10,23}));

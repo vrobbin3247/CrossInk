@@ -2,6 +2,9 @@
 
 ### Added
 
+- Add a Night Owl Café sleep screen: today's reading as a café till receipt, with the two books you read most, up to
+  nine words you looked up, the day's total, and a seven-night loyalty card for your reading streak. Choose it under
+  **Settings > Display > Sleep Screen**.
 - Add a Reading Dashboard theme for button-controlled readers: current book, reading time, a weekly chart, three
   recent covers and a shortcut row on one Home screen. The side buttons jump between those sections and Left/Right
   move inside one.

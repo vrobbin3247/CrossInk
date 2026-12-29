@@ -1,8 +1,9 @@
 # CrossInk for the Xteink X4 Classic (personal fork)
 
 This fork of [CrossInk](https://github.com/uxjulia/CrossInk) 2.1.0 adds a denser Home screen, a cover-shelf Library,
-flashcards made from the words you look up, faster button navigation, and reading progress sync to
-[BookOrbit](https://github.com/bookorbit/bookorbit). It has been tried on an Xteink X4 Classic only.
+flashcards made from the words you look up, a sleep screen that prints your day as a café receipt, faster button
+navigation, and reading progress sync to [BookOrbit](https://github.com/bookorbit/bookorbit). It has been tried on an
+Xteink X4 Classic only.
 
 **[Download the firmware](https://github.com/vrobbin3247/CrossInk/releases/latest)**
 
@@ -29,6 +30,7 @@ Screenshots are from the simulator, using public-domain titles with placeholder 
   series stacked into one.
 - **Flashcards:** the words you look up in EPUB books become cards with their dictionary meanings. Missed words come
   back, and each round ends with a summary.
+- **Night Owl Café sleep screen:** today's reading as a till receipt. See [below](#night-owl-café-sleep-screen).
 - **Section buttons:** the side buttons jump between parts of a screen, so Settings is three presses from the current
   book.
 - **BookOrbit sync:** your reading position goes to a BookOrbit server as well as to your usual sync server.
@@ -41,6 +43,19 @@ Screenshots are from the simulator, using public-domain titles with placeholder 
 | Front Left / Right | Move inside the section | Move between books or tabs; on the sort label, **Sort** / **Menu** |
 | Hold a side button | | Change page |
 | Hold Left / Right | | Switch tab |
+
+## Night Owl Café sleep screen
+
+<img src="./docs/images/fork/night-owl.png" width="260" alt="Night Owl Café sleep screen: a till receipt listing two books, nine words, the day's minutes and a loyalty card" />
+
+Choose **Settings > Display > Sleep Screen > Night Owl Café**. When the reader goes to sleep it shows:
+
+- the two books you read most today, with pages and minutes;
+- up to nine words you looked up today, newest kept;
+- the day's total reading time;
+- a seven-night loyalty card for your streak. Night 14 fills the second card, and night 15 starts the third.
+
+Books and words are counted from the moment you install this version. Books with reading stats turned off are left out.
 
 ## BookOrbit sync
 
@@ -77,7 +92,8 @@ The reader does not check the server's HTTPS certificate, so a self-signed one w
 2. Copy it to the root of the reader's SD card.
 3. On a reader already running CrossInk, open **Settings > System > SD Card Firmware Update** and choose the file.
    Coming from other firmware, follow [Installation](./docs/installation.md) using this file.
-4. Choose **Settings > Display > UI Theme > Reading Dashboard**.
+4. Choose **Settings > Display > UI Theme > Reading Dashboard**, and for the receipt,
+   **Settings > Display > Sleep Screen > Night Owl Café**.
 5. For flashcards, [add a dictionary](./docs/dictionary.md) to the SD card. **Flashcards** then appears on Home.
 
 **Do not use "Check for Updates"** on this build: it installs the official CrossInk release, which does not have these

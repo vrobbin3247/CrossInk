@@ -2676,3 +2676,20 @@ Then, for GSUB and then GPOS: `stageCount` and `lookupCount` (`u16` each),
 `stageCount` stages (`u16` lookups before the stage ends, `u8` `ot::Pause`
 run after it, `u8` reserved) and `lookupCount` lookups (`u16` lookup index,
 `u8` lookup flags, `u8` reserved, `u32` mask).
+
+## Reading receipt day: `/.crosspoint/receipt_day.bin`
+
+What was read on one day, for the Night Owl Café sleep screen. It is replaced when a new day's reading arrives.
+The file is written with `SyncFiles`: the data below, then its CRC32, with the previous copy kept as `.bak`.
+All integers are little-endian.
+
+| Field | Type | Meaning |
+|---|---|---|
+| version | `u8` | 1 |
+| day | `u32` | reading stats day index |
+| pages | `u32` | pages turned that day |
+| books | 6 records | see below; unused records are zero |
+| words | 9 × `char[32]` | looked-up words, NUL-terminated UTF-8, oldest first; unused entries are empty |
+
+Each book record is 92 bytes: `u32` key (FNV-1a of the book path), `u32` seconds read, `u32` pages turned, and a
+NUL-terminated UTF-8 `char[80]` title. A seventh book replaces the one read least.
