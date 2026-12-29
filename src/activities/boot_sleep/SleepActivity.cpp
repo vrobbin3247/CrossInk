@@ -35,7 +35,6 @@
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "ImageFolderIndex.h"
-#include "NightOwlReceipt.h"
 #include "RecentBooksStore.h"
 #include "SleepCoverAssets.h"
 #include "activities/reader/DailyReadingStats.h"
@@ -671,7 +670,17 @@ void SleepActivity::paintSleepScreen() {
     case (CrossPointSettings::SLEEP_SCREEN_MODE::DASHBOARD_SLEEP):
       return renderDashboardSleepScreen();
     case (CrossPointSettings::SLEEP_SCREEN_MODE::NIGHT_OWL_SLEEP):
-      return renderNightOwlSleepScreen();
+      return renderReceiptSleepScreen(ReceiptStyle::NightOwl);
+    case (CrossPointSettings::SLEEP_SCREEN_MODE::BOOKSHOP_SLEEP):
+      return renderReceiptSleepScreen(ReceiptStyle::Bookshop);
+    case (CrossPointSettings::SLEEP_SCREEN_MODE::APOTHECARY_SLEEP):
+      return renderReceiptSleepScreen(ReceiptStyle::Apothecary);
+    case (CrossPointSettings::SLEEP_SCREEN_MODE::LIBRARY_SLEEP):
+      return renderReceiptSleepScreen(ReceiptStyle::Library);
+    case (CrossPointSettings::SLEEP_SCREEN_MODE::NIGHT_TRAIN_SLEEP):
+      return renderReceiptSleepScreen(ReceiptStyle::NightTrain);
+    case (CrossPointSettings::SLEEP_SCREEN_MODE::MOON_TAB_SLEEP):
+      return renderReceiptSleepScreen(ReceiptStyle::MoonTab);
     default:
       return renderDefaultSleepScreen();
   }
@@ -1105,10 +1114,10 @@ void SleepActivity::renderDashboardSleepScreen() const {
   displayMonochromeSleepScreen();
 }
 
-void SleepActivity::renderNightOwlSleepScreen() const {
+void SleepActivity::renderReceiptSleepScreen(const ReceiptStyle style) const {
   ReadingStatsDateTime now;
   if (!getCurrentLocalDailyReadingDateTime(now)) {
-    LOG_ERR("SLP", "Night Owl receipt needs the date; showing the default screen");
+    LOG_ERR("SLP", "The reading receipt needs the date; showing the default screen");
     return renderDefaultSleepScreen();
   }
   const uint32_t today = readingStatsDayIndex(now.date);
@@ -1125,8 +1134,10 @@ void SleepActivity::renderNightOwlSleepScreen() const {
     seconds = std::max(seconds, books);
   }
 
-  drawNightOwlReceipt(renderer, {now.date, readToday ? day.get() : nullptr, seconds,
-                                 GlobalReadingStats::load().currentReadingStreak(&now.date)});
+  const GlobalReadingStats global = GlobalReadingStats::load();
+  drawReadingReceipt(renderer, style,
+                     {now.date, readToday ? day.get() : nullptr, seconds, global.currentReadingStreak(&now.date),
+                      global.totalSessions});
   if (sleepCoverFilterInvertsGeneratedScreen()) renderer.invertScreen();
   displayMonochromeSleepScreen();
 }

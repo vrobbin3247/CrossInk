@@ -76,6 +76,11 @@ constexpr uint8_t SLEEP_SCREEN_STORAGE_ORDER[] = {
     static_cast<uint8_t>(CrossPointSettings::DASHBOARD_SLEEP),
     static_cast<uint8_t>(CrossPointSettings::COVER_OVERLAY),
     static_cast<uint8_t>(CrossPointSettings::NIGHT_OWL_SLEEP),
+    static_cast<uint8_t>(CrossPointSettings::BOOKSHOP_SLEEP),
+    static_cast<uint8_t>(CrossPointSettings::APOTHECARY_SLEEP),
+    static_cast<uint8_t>(CrossPointSettings::LIBRARY_SLEEP),
+    static_cast<uint8_t>(CrossPointSettings::NIGHT_TRAIN_SLEEP),
+    static_cast<uint8_t>(CrossPointSettings::MOON_TAB_SLEEP),
 };
 constexpr uint8_t SLEEP_SCREEN_STORAGE_ORDER_COUNT =
     sizeof(SLEEP_SCREEN_STORAGE_ORDER) / sizeof(SLEEP_SCREEN_STORAGE_ORDER[0]);
@@ -1429,6 +1434,7 @@ bool CrossPointSettings::verifySleepScreenMigrationContract() {
          sleepScreenModeToStorage(DASHBOARD_SLEEP) == dashboardSleepStorageValue &&
          sleepScreenStorageToMode(12) == COVER_OVERLAY && sleepScreenModeToStorage(COVER_OVERLAY) == 12 &&
          sleepScreenStorageToMode(13) == NIGHT_OWL_SLEEP && sleepScreenModeToStorage(NIGHT_OWL_SLEEP) == 13 &&
+         sleepScreenStorageToMode(18) == MOON_TAB_SLEEP && sleepScreenModeToStorage(MOON_TAB_SLEEP) == 18 &&
          sleepScreenStorageToMode(UINT8_MAX) == DARK;
 }
 #endif

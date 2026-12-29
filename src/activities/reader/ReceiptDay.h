@@ -2,7 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 
-// What was read today, for the Night Owl reading receipt sleep screen. Only one day is kept, on the
+// What was read today, for the reading receipt sleep screens. Only one day is kept, on the
 // card at /.crosspoint/receipt_day.bin (docs/file-formats.md). Nothing here is synced or uploaded.
 namespace ReceiptDay {
 constexpr size_t MAX_BOOKS = 6;  // More than are shown, so the two most read can be picked.

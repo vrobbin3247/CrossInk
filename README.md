@@ -30,7 +30,8 @@ Screenshots are from the simulator, using public-domain titles with placeholder 
   series stacked into one.
 - **Flashcards:** the words you look up in EPUB books become cards with their dictionary meanings. Missed words come
   back, and each round ends with a summary.
-- **Night Owl Café sleep screen:** today's reading as a till receipt. See [below](#night-owl-café-sleep-screen).
+- **Reading receipt sleep screens:** today's reading as one of six keepsakes, from a till receipt to a train ticket.
+  See [below](#reading-receipt-sleep-screens).
 - **Section buttons:** the side buttons jump between parts of a screen, so Settings is three presses from the current
   book.
 - **BookOrbit sync:** your reading position goes to a BookOrbit server as well as to your usual sync server.
@@ -44,18 +45,28 @@ Screenshots are from the simulator, using public-domain titles with placeholder 
 | Hold a side button | | Change page |
 | Hold Left / Right | | Switch tab |
 
-## Night Owl Café sleep screen
+## Reading receipt sleep screens
 
-<img src="./docs/images/fork/night-owl.png" width="260" alt="Night Owl Café sleep screen: a till receipt listing two books, nine words, the day's minutes and a loyalty card" />
+<img src="./docs/images/fork/receipts.png" width="780" alt="Six reading receipt sleep screens: a bookshop bill, a café till receipt, an apothecary prescription, a library borrowing card, a night train ticket and a tab charged to the moon" />
 
-Choose **Settings > Display > Sleep Screen > Night Owl Café**. When the reader goes to sleep it shows:
+Six keepsakes of your day's reading. Choose one under **Settings > Display > Sleep Screen**:
+
+| Sleep screen | Your day as | Your streak as |
+| --- | --- | --- |
+| Corner Bookshop | an itemised bill, stamped, with the shop cat | the count on the stamp |
+| Night Owl Café | a clipped-up till receipt | a seven-bean loyalty card |
+| Apothecary of Tales | a dispensed prescription | seven medicine bottles |
+| Library of Small Hours | a borrowing card | a date stamp for each of the last six days |
+| The Night Express | a train ticket from today to elsewhere | your seat number |
+| The Moon's Tab | a bill charged to the moon | seven waxing moons |
+
+Each one shows:
 
 - the two books you read most today, with pages and minutes;
 - up to nine words you looked up today, newest kept;
-- the day's total reading time;
-- a seven-night loyalty card for your streak. Night 14 fills the second card, and night 15 starts the third.
+- the day's total reading time and your streak.
 
-Books and words are counted from the moment you install this version. Books with reading stats turned off are left out.
+Books and words are counted from the moment you install this version. Books with reading stats turned off are left out, and so are TXT files.
 
 ## BookOrbit sync
 
@@ -92,8 +103,8 @@ The reader does not check the server's HTTPS certificate, so a self-signed one w
 2. Copy it to the root of the reader's SD card.
 3. On a reader already running CrossInk, open **Settings > System > SD Card Firmware Update** and choose the file.
    Coming from other firmware, follow [Installation](./docs/installation.md) using this file.
-4. Choose **Settings > Display > UI Theme > Reading Dashboard**, and for the receipt,
-   **Settings > Display > Sleep Screen > Night Owl Café**.
+4. Choose **Settings > Display > UI Theme > Reading Dashboard**, and for a reading receipt, one of the six under
+   **Settings > Display > Sleep Screen**.
 5. For flashcards, [add a dictionary](./docs/dictionary.md) to the SD card. **Flashcards** then appears on Home.
 
 **Do not use "Check for Updates"** on this build: it installs the official CrossInk release, which does not have these

@@ -42,6 +42,11 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     DASHBOARD_SLEEP = 11,
     COVER_OVERLAY = 12,
     NIGHT_OWL_SLEEP = 13,
+    BOOKSHOP_SLEEP = 14,
+    APOTHECARY_SLEEP = 15,
+    LIBRARY_SLEEP = 16,
+    NIGHT_TRAIN_SLEEP = 17,
+    MOON_TAB_SLEEP = 18,
     SLEEP_SCREEN_MODE_COUNT
   };
   enum SLEEP_SCREEN_COVER_MODE { FIT = 0, CROP = 1, SLEEP_SCREEN_COVER_MODE_COUNT };

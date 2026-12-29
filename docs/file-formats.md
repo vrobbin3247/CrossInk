@@ -2679,7 +2679,7 @@ run after it, `u8` reserved) and `lookupCount` lookups (`u16` lookup index,
 
 ## Reading receipt day: `/.crosspoint/receipt_day.bin`
 
-What was read on one day, for the Night Owl Café sleep screen. It is replaced when a new day's reading arrives.
+What was read on one day, for the reading receipt sleep screens. It is replaced when a new day's reading arrives.
 The file is written with `SyncFiles`: the data below, then its CRC32, with the previous copy kept as `.bak`.
 All integers are little-endian.
 

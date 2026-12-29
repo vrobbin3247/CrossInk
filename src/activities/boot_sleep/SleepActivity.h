@@ -4,6 +4,7 @@
 
 #include "ChargingBookPreparation.h"
 #include "activities/Activity.h"
+#include "receipt/ReadingReceipt.h"
 
 class Bitmap;
 
@@ -53,7 +54,7 @@ class SleepActivity final : public Activity {
   void renderMinimalSleepScreen() const;
   void renderMinimalStatsSleepScreen() const;
   void renderDashboardSleepScreen() const;
-  void renderNightOwlSleepScreen() const;
+  void renderReceiptSleepScreen(ReceiptStyle style) const;
   struct BitmapPlacement {
     int x, y, width, height;
     float cropX, cropY;
