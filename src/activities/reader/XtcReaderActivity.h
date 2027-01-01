@@ -24,6 +24,7 @@
 #include "ReaderProgressSaveDebouncer.h"
 #include "ReadingSessionJournal.h"
 #include "ReadingSessionStats.h"
+#include "XtcPageCache.h"
 #include "activities/Activity.h"
 #include "components/OptionPopup.h"
 #include "sync/SyncPending.h"
@@ -39,6 +40,10 @@ class XtcReaderActivity final : public Activity {
   std::shared_ptr<Xtc> xtc;
 
   uint32_t currentPage = 0;
+  XtcPageCache pageCache;
+  uint32_t lastRenderedPage = 0;
+  bool readingBackward = false;
+  std::atomic<bool> readAheadPending{false};
   int pagesUntilFullRefresh = 0;
   unsigned long lastPageTurnTime = 0UL;
   unsigned long pageShownAtMs = 0UL;
@@ -85,6 +90,10 @@ class XtcReaderActivity final : public Activity {
   };
 
   void renderPage(uint32_t pageToRender);
+  // The page's bitmap in PSRAM, read from the card once. nullptr without PSRAM
+  // or if it cannot be read.
+  const uint8_t* cachedPage(uint32_t page);
+  void readAhead();
   void renderStatusBarOverlay(StatusBarOverlayPosition position, uint32_t pageToRender, bool drawContent,
                               int batteryPercentage) const;
   StatusBarInfo getStatusBarInfo(uint32_t pageToRender, bool includeTitle = false) const;

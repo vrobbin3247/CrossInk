@@ -14,6 +14,7 @@
 #include <I18n.h>
 #include <Memory.h>
 #include <OwnedFileSwap.h>
+#include <Xtc/XtcFrame.h>
 
 #include <algorithm>
 #include <optional>
@@ -66,52 +67,77 @@ void drawToast(const GfxRenderer& renderer, const char* msg) {
   renderer.displayBuffer();
 }
 
-enum class XtchRenderPass { Base, Lsb, Msb };
+// The buffer being drawn, when a page can be copied into it byte by byte: a
+// 480x800 page on a whole 800x480 panel held either way up. nullptr otherwise.
+uint8_t* directFrame(const GfxRenderer& renderer, const uint16_t pageWidth, const uint16_t pageHeight) {
+  if (pageWidth != xtc::FRAME_PAGE_WIDTH || pageHeight != xtc::FRAME_PAGE_HEIGHT) return nullptr;
+  if (renderer.getDisplayWidth() != xtc::FRAME_PANEL_WIDTH || renderer.getDisplayHeight() != xtc::FRAME_PANEL_HEIGHT) {
+    return nullptr;
+  }
+  const auto orientation = renderer.getOrientation();
+  if (orientation != GfxRenderer::Portrait && orientation != GfxRenderer::PortraitInverted) return nullptr;
+  if (renderer.getWriteOriginY() != 0 || renderer.getWriteRows() != xtc::FRAME_PANEL_HEIGHT) return nullptr;
+  return renderer.getWriteTarget();
+}
 
-bool streamXtchRenderPass(const Xtc& xtc, const uint32_t pageIndex, const uint16_t pageWidth, const uint16_t pageHeight,
-                          const GfxRenderer& renderer, const XtchRenderPass pass) {
+// Draws one pass of a 2-bit page, from `page` if it is in memory, else from the card.
+bool drawXtchPass(const Xtc& xtc, const uint32_t pageIndex, const uint8_t* page, const uint16_t pageWidth,
+                  const uint16_t pageHeight, const GfxRenderer& renderer, const xtc::XthPass pass) {
   const size_t planeSize = (static_cast<size_t>(pageWidth) * pageHeight + 7) / 8;
   const size_t colBytes = (pageHeight + 7) / 8;
-  const xtc::XtcError error =
-      xtc.loadPageStreaming(pageIndex, [&](const uint8_t* data, const size_t size, const size_t offset) {
-        for (size_t i = 0; i < size; i++) {
-          const size_t absoluteOffset = offset + i;
-          const bool secondPlane = absoluteOffset >= planeSize;
-          const size_t planeOffset = secondPlane ? absoluteOffset - planeSize : absoluteOffset;
-          const size_t colIndex = planeOffset / colBytes;
-          if (colIndex >= pageWidth) continue;
+  uint8_t* const frame = directFrame(renderer, pageWidth, pageHeight);
+  const auto draw = [&](const uint8_t* data, const size_t size, const size_t offset) {
+    if (frame) {
+      xtc::applyXthBytes(frame, data, size, offset, pass);
+      return;
+    }
+    for (size_t i = 0; i < size; i++) {
+      const size_t absoluteOffset = offset + i;
+      const bool secondPlane = absoluteOffset >= planeSize;
+      const size_t planeOffset = secondPlane ? absoluteOffset - planeSize : absoluteOffset;
+      const size_t colIndex = planeOffset / colBytes;
+      if (colIndex >= pageWidth) continue;
 
-          const uint16_t x = static_cast<uint16_t>(pageWidth - 1 - colIndex);
-          const uint16_t yBase = static_cast<uint16_t>((planeOffset % colBytes) * 8);
-          for (uint8_t bit = 0; bit < 8 && yBase + bit < pageHeight; bit++) {
-            const uint16_t y = static_cast<uint16_t>(yBase + bit);
-            const bool bitSet = ((data[i] >> (7 - bit)) & 1) != 0;
-            switch (pass) {
-              case XtchRenderPass::Base:
-                // Applying both planes onto a white buffer produces bit1 OR bit2.
-                if (bitSet) renderer.drawPixel(x, y, true);
-                break;
-              case XtchRenderPass::Lsb:
-                // Starting black, plane 1 clears candidates and plane 2 removes
-                // false positives, leaving white only for XTH value 1.
-                if (!bitSet) renderer.drawPixel(x, y, secondPlane);
-                break;
-              case XtchRenderPass::Msb:
-                // XTH values 1 and 2 are bit1 XOR bit2. Plane 1 seeds the
-                // framebuffer; set plane-2 bits then toggle those pixels.
-                if (!secondPlane && bitSet) {
-                  renderer.drawPixel(x, y, false);
-                } else if (secondPlane && bitSet) {
-                  renderer.drawPixel(x, y, !renderer.isPixelBlack(x, y));
-                }
-                break;
+      const uint16_t x = static_cast<uint16_t>(pageWidth - 1 - colIndex);
+      const uint16_t yBase = static_cast<uint16_t>((planeOffset % colBytes) * 8);
+      for (uint8_t bit = 0; bit < 8 && yBase + bit < pageHeight; bit++) {
+        const uint16_t y = static_cast<uint16_t>(yBase + bit);
+        const bool bitSet = ((data[i] >> (7 - bit)) & 1) != 0;
+        switch (pass) {
+          case xtc::XthPass::Base:
+            // Applying both planes onto a white buffer produces bit1 OR bit2.
+            if (bitSet) renderer.drawPixel(x, y, true);
+            break;
+          case xtc::XthPass::Lsb:
+            // Starting black, plane 1 clears candidates and plane 2 removes
+            // false positives, leaving white only for XTH value 1.
+            if (!bitSet) renderer.drawPixel(x, y, secondPlane);
+            break;
+          case xtc::XthPass::Msb:
+            // XTH values 1 and 2 are bit1 XOR bit2. Plane 1 seeds the
+            // framebuffer; set plane-2 bits then toggle those pixels.
+            if (!secondPlane && bitSet) {
+              renderer.drawPixel(x, y, false);
+            } else if (secondPlane && bitSet) {
+              renderer.drawPixel(x, y, !renderer.isPixelBlack(x, y));
             }
-          }
+            break;
         }
-      });
-  if (error == xtc::XtcError::OK) return true;
-  LOG_ERR("XTR", "Failed to stream XTCH page %lu: %s", pageIndex, xtc::errorToString(error));
-  return false;
+      }
+    }
+  };
+
+  if (page) {
+    draw(page, planeSize * 2, 0);
+  } else {
+    const xtc::XtcError error = xtc.loadPageStreaming(pageIndex, draw);
+    if (error != xtc::XtcError::OK) {
+      LOG_ERR("XTR", "Failed to stream XTCH page %lu: %s", pageIndex, xtc::errorToString(error));
+      return false;
+    }
+  }
+  if (frame && renderer.getOrientation() == GfxRenderer::PortraitInverted) xtc::rotateFrame180(frame);
+  return true;
 }
 }  // namespace
 
@@ -166,6 +192,7 @@ void XtcReaderActivity::onExit() {
   Activity::onExit();
 
   mappedInput.setReaderMode(false);
+  pageCache.release();
 
   if (!flushQueuedProgress()) {
     LOG_ERR("XTR", "Failed to flush debounced reader progress on exit");
@@ -488,6 +515,7 @@ void XtcReaderActivity::loop() {
   const bool prevTriggered = tilt.prev || frontPrev || touch.prev || shortcutPreviousPage;
   const bool nextTriggered = tilt.next || frontNext || touch.next || shortcutPageTurn;
   if (!prevTriggered && !nextTriggered) {
+    readAhead();
     checkpointReadingStatsWhenIdle();
     return;
   }
@@ -1327,6 +1355,9 @@ void XtcReaderActivity::render(RenderLock&&) {
 
   renderPage(pageToRender);
   openingFeedback.finish();
+  if (pageToRender != lastRenderedPage) readingBackward = pageToRender < lastRenderedPage;
+  lastRenderedPage = pageToRender;
+  readAheadPending = true;
   pageShownAtMs = millis();
   startDailyReadingInterval();
   if (!queueProgressSave(pageToRender)) {
@@ -1465,10 +1496,15 @@ void XtcReaderActivity::renderPage(const uint32_t pageToRender) {
       renderer.drawCenteredText(UI_12_FONT_ID, 300, message, true, EpdFontFamily::BOLD);
       renderer.displayBuffer();
     };
-    // XTCH stores two 48 KB planes. Stream each rendering pass through a 1 KB
-    // scratch chunk so fragmented C3 heaps never need one contiguous 96 KB block.
+    // XTCH stores two 48 KB planes and is drawn several times over. With PSRAM
+    // the page is read once; without it each pass streams through a 1 KB scratch
+    // chunk, so fragmented C3 heaps never need one contiguous 96 KB block.
+    const uint8_t* const page = cachedPage(pageToRender);
+    const auto drawPass = [&](const xtc::XthPass pass) {
+      return drawXtchPass(*xtc, pageToRender, page, pageWidth, pageHeight, renderer, pass);
+    };
     renderer.clearScreen();
-    if (!streamXtchRenderPass(*xtc, pageToRender, pageWidth, pageHeight, renderer, XtchRenderPass::Base)) {
+    if (!drawPass(xtc::XthPass::Base)) {
       showStreamError();
       return;
     }
@@ -1477,8 +1513,8 @@ void XtcReaderActivity::renderPage(const uint32_t pageToRender) {
 
     if (ReaderUtils::displayDeferredGrayscale(renderer, pagesUntilFullRefresh, deferredGrayscalePlanes, [&]() {
           const auto pass =
-              renderer.getRenderMode() == GfxRenderer::GRAYSCALE_LSB ? XtchRenderPass::Lsb : XtchRenderPass::Msb;
-          if (!streamXtchRenderPass(*xtc, pageToRender, pageWidth, pageHeight, renderer, pass)) return false;
+              renderer.getRenderMode() == GfxRenderer::GRAYSCALE_LSB ? xtc::XthPass::Lsb : xtc::XthPass::Msb;
+          if (!drawPass(pass)) return false;
           renderOverlays(false);
           return true;
         })) {
@@ -1498,7 +1534,7 @@ void XtcReaderActivity::renderPage(const uint32_t pageToRender) {
     }
 
     renderer.clearScreen(0x00);
-    if (!streamXtchRenderPass(*xtc, pageToRender, pageWidth, pageHeight, renderer, XtchRenderPass::Lsb)) {
+    if (!drawPass(xtc::XthPass::Lsb)) {
       showStreamError();
       return;
     }
@@ -1506,7 +1542,7 @@ void XtcReaderActivity::renderPage(const uint32_t pageToRender) {
     renderer.copyGrayscaleLsbBuffers();
 
     renderer.clearScreen(0x00);
-    if (!streamXtchRenderPass(*xtc, pageToRender, pageWidth, pageHeight, renderer, XtchRenderPass::Msb)) {
+    if (!drawPass(xtc::XthPass::Msb)) {
       showStreamError();
       return;
     }
@@ -1515,7 +1551,7 @@ void XtcReaderActivity::renderPage(const uint32_t pageToRender) {
     renderer.displayGrayBuffer();
 
     renderer.clearScreen();
-    if (!streamXtchRenderPass(*xtc, pageToRender, pageWidth, pageHeight, renderer, XtchRenderPass::Base)) {
+    if (!drawPass(xtc::XthPass::Base)) {
       showStreamError();
       return;
     }
@@ -1529,54 +1565,60 @@ void XtcReaderActivity::renderPage(const uint32_t pageToRender) {
   // XTG (1-bit): Row-major, ((width+7)/8) * height bytes.
   const size_t pageBufferSize = ((pageWidth + 7) / 8) * pageHeight;
 
-  // Allocate page buffer
-  uint8_t* pageBuffer = static_cast<uint8_t*>(malloc(pageBufferSize));
-  if (!pageBuffer) {
-    LOG_ERR("XTR", "Failed to allocate page buffer (%lu bytes)", pageBufferSize);
-    renderer.clearScreen();
-    renderer.drawCenteredText(UI_12_FONT_ID, 300, tr(STR_MEMORY_ERROR), true, EpdFontFamily::BOLD);
-    renderer.displayBuffer();
-    return;
-  }
+  // From PSRAM when there is some, else read into a buffer of its own.
+  const uint8_t* pageData = cachedPage(pageToRender);
+  uint8_t* pageBuffer = nullptr;
+  if (!pageData) {
+    pageBuffer = static_cast<uint8_t*>(malloc(pageBufferSize));
+    if (!pageBuffer) {
+      LOG_ERR("XTR", "Failed to allocate page buffer (%lu bytes)", pageBufferSize);
+      renderer.clearScreen();
+      renderer.drawCenteredText(UI_12_FONT_ID, 300, tr(STR_MEMORY_ERROR), true, EpdFontFamily::BOLD);
+      renderer.displayBuffer();
+      return;
+    }
 
-  // Load page data
-  size_t bytesRead = xtc->loadPage(pageToRender, pageBuffer, pageBufferSize);
-  if (bytesRead == 0) {
-    LOG_ERR("XTR", "Failed to load page %lu: bufferSize=%lu bitDepth=%u error=%s", pageToRender, pageBufferSize,
-            bitDepth, xtc::errorToString(xtc->getLastError()));
-    free(pageBuffer);
-    renderer.clearScreen();
-    renderer.drawCenteredText(UI_12_FONT_ID, 300, tr(STR_PAGE_LOAD_ERROR), true, EpdFontFamily::BOLD);
-    renderer.displayBuffer();
-    return;
+    const size_t bytesRead = xtc->loadPage(pageToRender, pageBuffer, pageBufferSize);
+    if (bytesRead == 0) {
+      LOG_ERR("XTR", "Failed to load page %lu: bufferSize=%lu bitDepth=%u error=%s", pageToRender, pageBufferSize,
+              bitDepth, xtc::errorToString(xtc->getLastError()));
+      free(pageBuffer);
+      renderer.clearScreen();
+      renderer.drawCenteredText(UI_12_FONT_ID, 300, tr(STR_PAGE_LOAD_ERROR), true, EpdFontFamily::BOLD);
+      renderer.displayBuffer();
+      return;
+    }
+    pageData = pageBuffer;
   }
 
   showOpeningFeedback();
   // Clear screen first
   renderer.clearScreen();
 
-  // Copy page bitmap using GfxRenderer's drawPixel
   // XTC/XTCH pages are pre-rendered with status bar included, so render full page
-  const uint16_t maxSrcY = pageHeight;
+  if (uint8_t* const frame = directFrame(renderer, pageWidth, pageHeight)) {
+    xtc::copyXtgPage(frame, pageData);
+    if (renderer.getOrientation() == GfxRenderer::PortraitInverted) xtc::rotateFrame180(frame);
+  } else {
+    // 1-bit mode: 8 pixels per byte, MSB first
+    const size_t srcRowBytes = (pageWidth + 7) / 8;  // 60 bytes for 480 width
 
-  // 1-bit mode: 8 pixels per byte, MSB first
-  const size_t srcRowBytes = (pageWidth + 7) / 8;  // 60 bytes for 480 width
+    for (uint16_t srcY = 0; srcY < pageHeight; srcY++) {
+      const size_t srcRowStart = srcY * srcRowBytes;
 
-  for (uint16_t srcY = 0; srcY < maxSrcY; srcY++) {
-    const size_t srcRowStart = srcY * srcRowBytes;
+      for (uint16_t srcX = 0; srcX < pageWidth; srcX++) {
+        // Read source pixel (MSB first, bit 7 = leftmost pixel)
+        const size_t srcByte = srcRowStart + srcX / 8;
+        const size_t srcBit = 7 - (srcX % 8);
+        const bool isBlack = !((pageData[srcByte] >> srcBit) & 1);  // XTC: 0 = black, 1 = white
 
-    for (uint16_t srcX = 0; srcX < pageWidth; srcX++) {
-      // Read source pixel (MSB first, bit 7 = leftmost pixel)
-      const size_t srcByte = srcRowStart + srcX / 8;
-      const size_t srcBit = 7 - (srcX % 8);
-      const bool isBlack = !((pageBuffer[srcByte] >> srcBit) & 1);  // XTC: 0 = black, 1 = white
-
-      if (isBlack) {
-        renderer.drawPixel(srcX, srcY, true);
+        if (isBlack) {
+          renderer.drawPixel(srcX, srcY, true);
+        }
       }
     }
+    // White pixels are already cleared by clearScreen()
   }
-  // White pixels are already cleared by clearScreen()
 
   free(pageBuffer);
 
@@ -1585,6 +1627,27 @@ void XtcReaderActivity::renderPage(const uint32_t pageToRender) {
   // Display with appropriate refresh
   ReaderUtils::displayWithRefreshCycle(renderer, pagesUntilFullRefresh);
   pageRendered();
+}
+
+const uint8_t* XtcReaderActivity::cachedPage(const uint32_t page) {
+  const uint16_t width = xtc->getPageWidth();
+  const uint16_t height = xtc->getPageHeight();
+  const size_t bytes = xtc->getBitDepth() == 2 ? (static_cast<size_t>(width) * height + 7) / 8 * 2
+                                               : static_cast<size_t>((width + 7) / 8) * height;
+  return pageCache.get(page, bytes, [this](const uint32_t wanted, uint8_t* buffer, const size_t size) {
+    return xtc->loadPage(wanted, buffer, size);
+  });
+}
+
+// Reads the page the reader is heading for, once the current one is on screen and
+// nothing else is happening.
+void XtcReaderActivity::readAhead() {
+  if (!readAheadPending || RenderLock::peek()) return;
+  RenderLock lock(*this);
+  readAheadPending = false;
+  if (currentPage != lastRenderedPage) return;  // a turn is waiting to be drawn
+  if (readingBackward ? currentPage == 0 : currentPage + 1 >= xtc->getPageCount()) return;
+  cachedPage(readingBackward ? currentPage - 1 : currentPage + 1);
 }
 
 bool XtcReaderActivity::saveProgress(const uint32_t page) {

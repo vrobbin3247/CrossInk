@@ -117,6 +117,74 @@ TEST(XtcParser, UnknownPageMagicKeepsContainerDepth) {
   }
 }
 
+// A book of 1-bit pages in which every byte of a page is its page number.
+std::vector<uint8_t> buildLongBook(uint16_t pageCount, uint8_t salt = 0) {
+  XtcHeader header{};
+  header.magic = XTC_MAGIC;
+  header.versionMajor = 1;
+  header.pageCount = pageCount;
+  header.pageTableOffset = sizeof(XtcHeader);
+  header.dataOffset = sizeof(XtcHeader) + pageCount * sizeof(PageTableEntry);
+  constexpr size_t pageSize = sizeof(XtgPageHeader) + 8;
+
+  std::vector<uint8_t> bytes(header.dataOffset + pageCount * pageSize);
+  std::memcpy(bytes.data(), &header, sizeof(header));
+  for (uint16_t i = 0; i < pageCount; i++) {
+    XtgPageHeader page{};
+    page.magic = XTG_MAGIC;
+    page.width = kSide;
+    page.height = kSide;
+    page.dataSize = 8;
+    const PageTableEntry entry{header.dataOffset + i * pageSize, static_cast<uint32_t>(pageSize), kSide, kSide};
+    std::memcpy(bytes.data() + header.pageTableOffset + i * sizeof(entry), &entry, sizeof(entry));
+    std::memcpy(bytes.data() + entry.dataOffset, &page, sizeof(page));
+    std::memset(bytes.data() + entry.dataOffset + sizeof(page), static_cast<uint8_t>(i + salt), 8);
+  }
+  return bytes;
+}
+
+// The page table sits at the start of the file, far behind the pages, so it is
+// read a block at a time.
+TEST(XtcParser, TurningPagesInOrderRarelyRewindsTheFile) {
+  Storage.setFile(kPath, buildLongBook(100));
+  XtcParser parser;
+  ASSERT_EQ(parser.open(kPath), XtcError::OK);
+
+  HalFile::backwardSeeks = 0;
+  uint8_t buffer[8];
+  for (uint32_t page = 0; page < 100; page++) {
+    ASSERT_EQ(parser.loadPage(page, buffer, sizeof(buffer)), 8u);
+    EXPECT_EQ(buffer[0], page);
+  }
+
+  EXPECT_LE(HalFile::backwardSeeks, 4);
+}
+
+TEST(XtcParser, PagesLoadInAnyOrderAcrossTableBlocks) {
+  Storage.setFile(kPath, buildLongBook(100));
+  XtcParser parser;
+  ASSERT_EQ(parser.open(kPath), XtcError::OK);
+  uint8_t buffer[8];
+  for (const uint32_t page : {99u, 0u, 31u, 32u, 31u, 64u, 5u, 99u}) {
+    ASSERT_EQ(parser.loadPage(page, buffer, sizeof(buffer)), 8u) << page;
+    EXPECT_EQ(buffer[0], page);
+  }
+  EXPECT_EQ(parser.loadPage(100, buffer, sizeof(buffer)), 0u);
+}
+
+TEST(XtcParser, OpeningAnotherBookForgetsTheTableBlock) {
+  uint8_t buffer[8];
+  Storage.setFile(kPath, buildLongBook(40));
+  XtcParser parser;
+  ASSERT_EQ(parser.open(kPath), XtcError::OK);
+  ASSERT_EQ(parser.loadPage(1, buffer, sizeof(buffer)), 8u);
+
+  Storage.setFile(kPath, buildLongBook(3, 100));
+  ASSERT_EQ(parser.open(kPath), XtcError::OK);
+  ASSERT_EQ(parser.loadPage(1, buffer, sizeof(buffer)), 8u);
+  EXPECT_EQ(buffer[0], 101);
+}
+
 // A first-page offset beyond the file (including one that would overflow offset + 4)
 // is ignored by the probe: open still succeeds with the container depth, the page fails.
 TEST(XtcParser, OutOfRangeFirstPageOffsetKeepsContainerDepth) {

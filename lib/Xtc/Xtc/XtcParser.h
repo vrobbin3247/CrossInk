@@ -108,6 +108,13 @@ class XtcParser {
   XtcError m_lastError;
   std::unique_ptr<uint8_t[]> m_streamChunk;
   size_t m_streamChunkSize = 0;
+  // One block of the page table. The table sits at the start of the file, and
+  // going back to it for every page makes a FAT32 card walk the file again to
+  // reach the page.
+  static constexpr uint32_t TABLE_WINDOW_ENTRIES = 32;
+  PageTableEntry m_tableWindow[TABLE_WINDOW_ENTRIES];
+  uint32_t m_tableWindowFirst = 0;
+  uint32_t m_tableWindowCount = 0;  // 0 until a block has been read
 
   // Internal helper functions
   XtcError readHeader();

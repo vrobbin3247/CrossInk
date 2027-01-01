@@ -13,10 +13,13 @@ class HalFile {
  public:
   inline static uint64_t failedSeekOffset = UINT64_MAX;
   inline static uint64_t shortReadOffset = UINT64_MAX;
+  // Seeks behind the current position: on a FAT32 card each one walks the file from its start.
+  inline static int backwardSeeks = 0;
   uint64_t fileSize64() const { return data ? data->size() : 0; }
   bool seek(uint64_t offset) { return seek64(offset); }
   bool seek64(uint64_t offset) {
     if (!data || offset == failedSeekOffset || offset > data->size()) return false;
+    if (offset < pos) backwardSeeks++;
     pos = static_cast<size_t>(offset);
     return true;
   }

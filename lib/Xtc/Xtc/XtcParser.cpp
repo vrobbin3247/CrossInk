@@ -111,6 +111,7 @@ void XtcParser::close() {
   m_chapterOffset = 0;
   m_chapterTableDense = true;
   m_chapterCursorValid = false;
+  m_tableWindowCount = 0;
   m_title.clear();
   m_author.clear();
   m_hasChapters = false;
@@ -248,25 +249,31 @@ bool XtcParser::readPageTableEntry(uint32_t pageIndex, PageInfo& info) {
     return false;
   }
 
-  if (!ensureFileOpen()) {
-    LOG_DBG("XTC", "Failed to reopen file for page table read");
-    return false;
+  if (pageIndex < m_tableWindowFirst || pageIndex - m_tableWindowFirst >= m_tableWindowCount) {
+    if (!ensureFileOpen()) {
+      LOG_DBG("XTC", "Failed to reopen file for page table read");
+      return false;
+    }
+
+    const uint32_t first = pageIndex - pageIndex % TABLE_WINDOW_ENTRIES;
+    const uint32_t count = std::min<uint32_t>(TABLE_WINDOW_ENTRIES, m_header.pageCount - first);
+    const uint64_t blockOffset = m_header.pageTableOffset + static_cast<uint64_t>(first) * sizeof(PageTableEntry);
+    m_tableWindowCount = 0;
+    if (!m_file.seek64(blockOffset)) {
+      LOG_DBG("XTC", "Failed to seek to page table entry %lu at %llu", pageIndex, blockOffset);
+      return false;
+    }
+
+    const size_t blockBytes = count * sizeof(PageTableEntry);
+    if (m_file.read(reinterpret_cast<uint8_t*>(m_tableWindow), blockBytes) != blockBytes) {
+      LOG_DBG("XTC", "Failed to read page table entry %lu", pageIndex);
+      return false;
+    }
+    m_tableWindowFirst = first;
+    m_tableWindowCount = count;
   }
 
-  // Seek to the specific page table entry on the SD card
-  const uint64_t entryOffset = m_header.pageTableOffset + static_cast<uint64_t>(pageIndex) * sizeof(PageTableEntry);
-  if (!m_file.seek64(entryOffset)) {
-    LOG_DBG("XTC", "Failed to seek to page table entry %lu at %llu", pageIndex, entryOffset);
-    return false;
-  }
-
-  PageTableEntry entry;
-  size_t bytesRead = m_file.read(reinterpret_cast<uint8_t*>(&entry), sizeof(PageTableEntry));
-  if (bytesRead != sizeof(PageTableEntry)) {
-    LOG_DBG("XTC", "Failed to read page table entry %lu", pageIndex);
-    return false;
-  }
-
+  const PageTableEntry& entry = m_tableWindow[pageIndex - m_tableWindowFirst];
   info.offset = entry.dataOffset;
   info.size = entry.dataSize;
   info.width = entry.width;

@@ -25,6 +25,10 @@
 
 ### Fixed
 
+- Show XTC and XTCH pages, such as manga panels, sooner after a page turn. On 800x480 screens a full-screen page is
+  copied to the screen a byte at a time instead of pixel by pixel, and the reader no longer goes back to the start of
+  the book file for every page. With PSRAM (X4 Classic, X4 Pro, Sticky) each page is also read from the card once,
+  and the next one is read ahead. The screen refresh itself takes as long as before.
 - Build the simulator with macOS SDKs that lack floating-point `std::from_chars`.
 - Open footnote and in-book links on the page that holds their target, including notes in long paragraphs, tables
   and drop-cap paragraphs (CrossPoint #4924). Books are indexed again the next time you open them.
